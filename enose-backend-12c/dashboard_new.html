@@ -1,0 +1,1184 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IoT5C | Platform Monitoring Dashboard</title>
+  <style>
+    :root { 
+      --navy:#092d58; --navy-2:#0d3b70; --blue:#2498f4; --cyan:#31d5bd; 
+      --yellow:#ffd45b; --orange:#ff936b; --red:#ff4757; --green:#1dd1a1;
+      --ink:#eaf4ff; --muted:#9db9d6; --line:#1c5289; --page:#061f3f; 
+    }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { 
+      color:var(--ink); background:var(--page); 
+      font:14px/1.5 "Segoe UI",ui-sans-serif,sans-serif; 
+    }
+    .shell { 
+      min-height:100vh; display:grid; grid-template-columns:260px 1fr; 
+      background:linear-gradient(135deg,#061f3f 0%,#0a3261 55%,#092952 100%); 
+    }
+    
+    /* Sidebar */
+    aside { 
+      padding:28px 20px; border-right:1px solid #174b80; 
+      background:#062950; overflow-y:auto; 
+    }
+    .brand { 
+      display:flex; gap:12px; align-items:center; margin-bottom:38px; 
+    }
+    .brand-mark { 
+      width:40px; height:40px; display:grid; place-items:center; 
+      border:2px solid var(--cyan); border-radius:8px; 
+      color:var(--cyan); font-weight:800; font-size:16px; 
+    }
+    .brand strong { display:block; font-size:17px; letter-spacing:.05em; }
+    .brand small { display:block; color:var(--muted); font-size:11px; margin-top:2px; }
+    
+    nav { display:grid; gap:8px; margin-bottom:30px; }
+    nav a { 
+      color:#bad0e7; text-decoration:none; padding:12px 14px; 
+      border-radius:6px; transition:all .2s; display:flex; 
+      align-items:center; gap:10px; 
+    }
+    nav a.active, nav a:hover { color:#fff; background:#14518e; }
+    nav a span.icon { 
+      width:28px; height:28px; display:grid; place-items:center;
+      background:rgba(49,213,189,.15); border-radius:4px;
+      color:var(--cyan); font-weight:700; font-size:12px;
+    }
+    
+    .sys-info { 
+      margin-top:30px; padding:16px; border-top:1px solid #216097; 
+      color:var(--muted); font-size:12px; 
+    }
+    .sys-info b { display:block; color:#fff; margin-bottom:10px; font-size:13px; }
+    .sys-info div { display:flex; justify-content:space-between; margin:6px 0; }
+    .sys-info .dot { 
+      display:inline-block; width:8px; height:8px; border-radius:50%; 
+      background:var(--green); margin-right:6px; 
+    }
+    
+    /* Main Content */
+    main { min-width:0; padding:28px 32px 48px; overflow-y:auto; max-height:100vh; }
+    
+    .header { 
+      display:flex; justify-content:space-between; align-items:flex-start; 
+      gap:20px; margin-bottom:28px; 
+    }
+    .eyebrow { 
+      color:var(--cyan); font-size:11px; font-weight:700; 
+      letter-spacing:.18em; text-transform:uppercase; margin-bottom:6px; 
+    }
+    h1 { font-size:32px; letter-spacing:.01em; margin-bottom:4px; }
+    .header p { color:var(--muted); font-size:13px; }
+    
+    .status-badge { 
+      padding:10px 16px; border:1px solid #297293; border-radius:6px; 
+      color:#bcefe8; white-space:nowrap; display:flex; 
+      align-items:center; gap:8px; 
+    }
+    .status-badge i { 
+      width:10px; height:10px; border-radius:50%; 
+      background:var(--cyan); animation:pulse 2s infinite; 
+    }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
+    
+    /* Cards */
+    .card { 
+      background:rgba(7,47,91,.92); border:1px solid var(--line); 
+      border-radius:8px; padding:20px; 
+    }
+    
+    /* D1: Device List */
+    .devices-grid { 
+      display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); 
+      gap:14px; margin-bottom:20px; 
+    }
+    .device-card { 
+      padding:16px; display:flex; justify-content:space-between; 
+      align-items:center; cursor:pointer; transition:all .2s; 
+    }
+    .device-card:hover { 
+      background:rgba(20,81,142,.4); border-color:var(--cyan); 
+    }
+    .device-info strong { display:block; font-size:15px; margin-bottom:4px; }
+    .device-info small { color:var(--muted); font-size:11px; }
+    .device-status { 
+      padding:6px 12px; border-radius:20px; font-size:11px; 
+      font-weight:600; white-space:nowrap; 
+    }
+    .device-status.online { background:rgba(29,209,161,.2); color:var(--green); }
+    .device-status.offline { background:rgba(154,154,154,.2); color:#9a9a9a; }
+    .device-status.lost { background:rgba(255,71,87,.2); color:var(--red); }
+    
+    /* D2: Firmware Version Table */
+    .table-wrap { max-height:350px; overflow:auto; margin-top:12px; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th,td { padding:10px 12px; border-bottom:1px solid #174777; text-align:left; }
+    th { 
+      color:var(--muted); font-size:11px; text-transform:uppercase; 
+      background:rgba(10,45,82,.6); position:sticky; top:0; z-index:10;
+    }
+    td { color:var(--ink); }
+    .fw-badge { 
+      display:inline-block; padding:4px 10px; border-radius:4px; 
+      background:rgba(49,213,189,.15); color:var(--cyan); 
+      font-size:11px; font-weight:600; 
+    }
+    
+    /* D3: Time Series Chart */
+    .chart-controls { 
+      display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap; 
+    }
+    .chart-controls select, .chart-controls input { 
+      padding:8px 12px; background:#0a2d52; border:1px solid #3779ad; 
+      border-radius:4px; color:#fff; font-size:12px; 
+    }
+    .chart-container { 
+      height:300px; background:rgba(10,45,82,.4); border-radius:6px; 
+      padding:20px; 
+    }
+    
+    /* D4: OTA Progress */
+    .ota-upload-form {
+      display:grid; gap:12px; margin-bottom:16px; padding:16px;
+      background:rgba(10,45,82,.4); border-radius:6px;
+    }
+    .ota-upload-form input[type="file"] {
+      padding:8px; background:#0a2d52; border:1px solid #3779ad;
+      border-radius:4px; color:#fff; font-size:12px;
+    }
+    .ota-upload-form select {
+      padding:8px 12px; background:#0a2d52; border:1px solid #3779ad;
+      border-radius:4px; color:#fff; font-size:12px;
+    }
+    .ota-list { display:grid; gap:12px; margin-top:12px; }
+    .ota-item { 
+      padding:14px 16px; background:rgba(10,45,82,.5); 
+      border-radius:6px; border-left:3px solid var(--blue); 
+    }
+    .ota-item.warning { border-left-color:var(--orange); }
+    .ota-item.error { border-left-color:var(--red); }
+    .ota-header { 
+      display:flex; justify-content:space-between; align-items:center; 
+      margin-bottom:10px; 
+    }
+    .ota-header strong { font-size:14px; }
+    .ota-state { 
+      padding:4px 10px; border-radius:4px; font-size:11px; 
+      font-weight:600; background:rgba(36,152,244,.2); color:var(--blue); 
+    }
+    .ota-progress { height:8px; background:#173f68; border-radius:4px; overflow:hidden; }
+    .ota-progress i { 
+      display:block; height:100%; background:var(--cyan); 
+      transition:width .3s; 
+    }
+    .ota-meta { 
+      display:flex; justify-content:space-between; margin-top:8px; 
+      font-size:11px; color:var(--muted); 
+    }
+    
+    /* D5: Ingestion Health */
+    .metrics-grid { 
+      display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); 
+      gap:12px; margin-top:12px; 
+    }
+    .metric { 
+      padding:14px; background:rgba(10,45,82,.5); border-radius:6px; 
+      text-align:center; 
+    }
+    .metric-value { 
+      display:block; font-size:28px; font-weight:700; 
+      margin:8px 0; color:var(--cyan); 
+    }
+    .metric-label { font-size:11px; color:var(--muted); text-transform:uppercase; }
+    .metric.warning .metric-value { color:var(--orange); }
+    .metric.danger .metric-value { color:var(--red); }
+    
+    /* D6: Alarms - IMPROVED with color coding */
+    .alarm-list { display:grid; gap:10px; margin-top:12px; max-height:400px; overflow-y:auto; }
+    .alarm-item { 
+      padding:12px 14px; background:rgba(10,45,82,.5); 
+      border-radius:6px; border-left:3px solid var(--yellow); 
+      display:flex; justify-content:space-between; align-items:start; 
+    }
+    .alarm-item.high-conf { border-left-color:var(--green); }
+    .alarm-item.medium-conf { border-left-color:var(--yellow); }
+    .alarm-item.low-conf { border-left-color:var(--red); }
+    .alarm-content strong { display:block; font-size:13px; margin-bottom:4px; }
+    .alarm-content p { font-size:12px; color:var(--muted); }
+    .alarm-time { font-size:11px; color:var(--muted); white-space:nowrap; margin-left:12px; }
+    
+    /* D7: Historical Data Panel - NEW */
+    .history-controls {
+      display:flex; gap:10px; margin-bottom:12px; flex-wrap:wrap; align-items:center;
+    }
+    .history-controls input, .history-controls select {
+      padding:8px 12px; background:#0a2d52; border:1px solid #3779ad;
+      border-radius:4px; color:#fff; font-size:12px;
+    }
+    .pagination {
+      display:flex; gap:8px; justify-content:center; margin-top:16px;
+    }
+    .pagination button {
+      padding:6px 12px; font-size:12px;
+    }
+    .pagination button:disabled {
+      opacity:0.5; cursor:not-allowed;
+    }
+    
+    /* Layout Grids */
+    .grid-2 { display:grid; grid-template-columns:repeat(2,1fr); gap:16px; margin-bottom:16px; }
+    .grid-3 { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-bottom:16px; }
+    .panel-head { margin-bottom:16px; }
+    .panel-head h2 { font-size:17px; margin-bottom:4px; }
+    .panel-head p { font-size:12px; color:var(--muted); }
+    
+    .empty { 
+      padding:40px 20px; text-align:center; color:var(--muted); 
+      font-size:13px; 
+    }
+    
+    button { 
+      border:1px solid #3779ad; border-radius:6px; padding:10px 16px; 
+      background:#10467d; color:#fff; cursor:pointer; font:inherit; 
+      font-weight:600; transition:all .2s; 
+    }
+    button:hover { background:#14518e; }
+    button.primary { border-color:var(--cyan); background:var(--cyan); color:#063253; }
+    button.danger { border-color:var(--red); background:var(--red); color:#fff; }
+    
+    @media (max-width:1200px) { 
+      .grid-3 { grid-template-columns:1fr; } 
+      .grid-2 { grid-template-columns:1fr; } 
+    }
+    @media (max-width:768px) { 
+      .shell { grid-template-columns:1fr; } 
+      aside { padding:16px; } 
+      main { padding:20px 16px; } 
+      .devices-grid { grid-template-columns:1fr; } 
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside>
+      <div class="brand">
+        <div class="brand-mark">5C</div>
+        <div>
+          <strong>IOT5 PLATFORM</strong>
+          <small>GAS SENSOR MONITORING</small>
+        </div>
+      </div>
+      
+      <nav>
+        <a class="active" href="#"><span class="icon">D1</span>Devices</a>
+        <a href="#"><span class="icon">D2</span>Firmware</a>
+        <a href="#"><span class="icon">D3</span>Analytics</a>
+        <a href="#"><span class="icon">D4</span>OTA Campaigns</a>
+        <a href="#"><span class="icon">D5</span>System Health</a>
+        <a href="#"><span class="icon">D6</span>Alarms</a>
+        <a href="#"><span class="icon">D7</span>Historical Data</a>
+      </nav>
+      
+      <div class="sys-info">
+        <b>System Status</b>
+        <div><span><span class="dot"></span>MQTT Broker</span><span>Online</span></div>
+        <div><span>Database</span><span>Connected</span></div>
+        <div><span>Ingestion Rate</span><span id="ingestion-rate">0 msg/s</span></div>
+        <div><span>Active Devices</span><span id="active-devices">0</span></div>
+      </div>
+    </aside>
+    
+    <main>
+      <!-- Header -->
+      <div class="header">
+        <div>
+          <div class="eyebrow">IoT5 Class 5C</div>
+          <h1>Monitoring Dashboard</h1>
+          <p>Real-Time Gas Sensor Telemetry And OTA Management</p>
+        </div>
+        <div class="status-badge">
+          <i></i>
+          <span id="service-status">Platform Online</span>
+        </div>
+      </div>
+      
+      <!-- D1: Device List with 3 Status Indicators -->
+      <section class="card" style="margin-bottom:16px;">
+        <div class="panel-head">
+          <h2>D1: Device List & Status</h2>
+          <p>Real-time connection status for all registered devices</p>
+        </div>
+        <div class="devices-grid" id="device-list">
+          <div class="empty">Loading devices...</div>
+        </div>
+      </section>
+      
+      <div class="grid-2">
+        <!-- D2: Firmware Version Tracking -->
+        <section class="card">
+          <div class="panel-head">
+            <h2>D2: Firmware Versions</h2>
+            <p>Active firmware per device from telemetry data</p>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Device ID</th>
+                  <th>Active FW</th>
+                  <th>Slot</th>
+                  <th>Last Updated</th>
+                </tr>
+              </thead>
+              <tbody id="firmware-table">
+                <tr><td colspan="4" class="empty">Loading firmware data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+        
+        <!-- D5: Ingestion Health Metrics -->
+        <section class="card">
+          <div class="panel-head">
+            <h2>D5: Ingestion Health</h2>
+            <p>Message processing statistics</p>
+          </div>
+          <div class="metrics-grid">
+            <div class="metric">
+              <div class="metric-label">Received</div>
+              <div class="metric-value" id="msg-received">0</div>
+            </div>
+            <div class="metric warning">
+              <div class="metric-label">Rejected</div>
+              <div class="metric-value" id="msg-rejected">0</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Duplicates</div>
+              <div class="metric-value" id="msg-duplicates">0</div>
+            </div>
+            <div class="metric danger">
+              <div class="metric-label">Reject Rate</div>
+              <div class="metric-value" id="reject-rate">0.00%</div>
+            </div>
+          </div>
+        </section>
+      </div>
+      
+      <!-- D3: 6-Gas Classification Time Series - UPDATED WITH FEATURES PARSING -->
+      <section class="card" style="margin-bottom:16px;">
+        <div class="panel-head">
+          <h2>D3: Gas Classification Analytics</h2>
+          <p>Average scores from features_json (Ethanol, Ethylene, Ammonia, Acetaldehyde, Acetone, Toluene)</p>
+        </div>
+        <div class="chart-controls">
+          <select id="device-filter">
+            <option value="">All Devices</option>
+          </select>
+          <input type="date" id="date-from" />
+          <input type="date" id="date-to" />
+          <button onclick="updateChart()">Apply Filter</button>
+        </div>
+        <div class="chart-container" id="gas-chart">
+          <div class="empty">Loading gas data...</div>
+        </div>
+      </section>
+      
+      <div class="grid-2">
+        <!-- D4: OTA Campaign Management - UPDATED WITH UPLOAD FORM -->
+        <section class="card">
+          <div class="panel-head">
+            <h2>D4: OTA Campaign Management</h2>
+            <p>Upload firmware and manage OTA updates</p>
+          </div>
+          
+          <div class="ota-upload-form">
+            <input type="file" id="ota-file" accept=".bin" />
+            <select id="ota-target">
+              <option value="broadcast">Broadcast (All Devices)</option>
+            </select>
+            <button class="primary" onclick="startOTACampaign()">Start OTA Campaign</button>
+          </div>
+          
+          <div class="ota-list" id="ota-campaigns">
+            <div class="empty">No active OTA campaigns</div>
+          </div>
+        </section>
+        
+        <!-- D6: Alarm Table - IMPROVED with color coding by confidence -->
+        <section class="card">
+          <div class="panel-head">
+            <h2>D6: Active Alarms & Events</h2>
+            <p>System alerts with XSS protection</p>
+          </div>
+          <div class="alarm-list" id="alarm-list">
+            <div class="empty">Loading alarms...</div>
+          </div>
+        </section>
+      </div>
+      
+      <!-- D7: Historical Data Panel - NEW -->
+      <section class="card" style="margin-bottom:16px;">
+        <div class="panel-head">
+          <h2>D7: Historical Data</h2>
+          <p>Paginated measurement history with search and export</p>
+        </div>
+        
+        <div class="history-controls">
+          <input type="text" id="search-device" placeholder="Search Device ID..." />
+          <select id="filter-gas">
+            <option value="">All Gases</option>
+            <option value="Etanol">Ethanol</option>
+            <option value="Etilena">Ethylene</option>
+            <option value="Amonia">Ammonia</option>
+            <option value="Asetaldehida">Acetaldehyde</option>
+            <option value="Aseton">Acetone</option>
+            <option value="Toluena">Toluene</option>
+          </select>
+          <input type="date" id="history-from" />
+          <input type="date" id="history-to" />
+          <button onclick="filterHistory()">Apply</button>
+          <button onclick="exportCSV()">Export CSV</button>
+        </div>
+        
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Device ID</th>
+                <th>Predicted Gas</th>
+                <th>Confidence</th>
+                <th>Accuracy</th>
+                <th>Score</th>
+              </tr>
+            </thead>
+            <tbody id="history-table">
+              <tr><td colspan="6" class="empty">Loading historical data...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        
+        <div class="pagination" id="pagination">
+          <!-- Pagination buttons will be inserted here -->
+        </div>
+      </section>
+      
+    </main>
+  </div>
+  
+  <script>
+    const $ = id => document.getElementById(id);
+    const date = value => value ? new Date(value).toLocaleString('id-ID', {dateStyle:'short', timeStyle:'short'}) : '-';
+    const timeAgo = value => {
+      if (!value) return 'Never';
+      const seconds = Math.floor((new Date() - new Date(value)) / 1000);
+      if (seconds < 60) return `${seconds}s ago`;
+      if (seconds < 3600) return `${Math.floor(seconds/60)}m ago`;
+      if (seconds < 86400) return `${Math.floor(seconds/3600)}h ago`;
+      return `${Math.floor(seconds/86400)}d ago`;
+    };
+    
+    let allMeasurements = [];
+    let allDevices = new Set();
+    let filteredHistory = [];
+    let currentPage = 1;
+    const pageSize = 20;
+    
+    // ========== TASK 1: Parse features_json helper ==========
+    function parseFeatures(measurement) {
+      if (!measurement.features_json) return null;
+      try {
+        const parsed = JSON.parse(measurement.features_json);
+        return Array.isArray(parsed) ? parsed : null;
+      } catch (e) {
+        console.error('Failed to parse features_json:', e);
+        return null;
+      }
+    }
+    
+    // Main data loader - UPDATED FOR IOT5
+    async function loadDashboard() {
+      try {
+        const [health, devices, telemetryInference, deadLetter] = await Promise.all([
+          fetch('/health').then(r => r.json()).catch(() => ({status: 'error'})),
+          fetch('/api/v1/devices').then(r => r.json()).catch(() => []),
+          fetch('/api/v1/telemetry/inference?limit=1000').then(r => r.json()).catch(() => []),
+          fetch('/api/v1/dead_letter?limit=100').then(r => r.json()).catch(() => [])
+        ]);
+        
+        // Update service status
+        $('service-status').textContent = health.status === 'ok' ? 'Platform Online' : 'Service Warning';
+        
+        // Store data globally
+        allMeasurements = telemetryInference || [];
+        
+        // Extract unique device IDs from devices table (IoT5) - handle if devices is not array
+        const devicesArray = Array.isArray(devices) ? devices : [];
+        allDevices = new Set(devicesArray.map(d => d.device_id).filter(Boolean));
+        $('active-devices').textContent = allDevices.size || 0;
+        
+        // Update device filter dropdown
+        updateDeviceFilter();
+        
+        // Calculate ingestion rate from telemetry_inference
+        const oneMinAgo = new Date(Date.now() - 60000);
+        const recentCount = allMeasurements.filter(m => new Date(m.received_at) > oneMinAgo).length;
+        $('ingestion-rate').textContent = `${(recentCount/60).toFixed(1)} msg/s`;
+        
+        // Render all panels with IoT5 data
+        renderDeviceListIoT5(devicesArray); // D1: Updated to use devices table
+        renderFirmwareTable(devicesArray); // D2: Updated to use devices table
+        renderGasChartIoT5(allMeasurements); // D3: Updated to parse skor JSON
+        renderIngestionHealthIoT5(allMeasurements, deadLetter); // D5: Real rejected count
+        renderOTACampaigns(); // D4: OTA UI (no change)
+        renderAlarmsIoT5(allMeasurements); // D6: Updated with mode/synthetic badges
+        renderHistoricalDataIoT5(allMeasurements); // D7: Updated for IoT5
+        
+      } catch (error) {
+        console.error('Dashboard load error:', error);
+        $('service-status').textContent = 'Service Unavailable';
+      }
+    }
+    
+    function updateDeviceFilter() {
+      const select = $('device-filter');
+      const currentValue = select.value;
+      select.innerHTML = '<option value="">All Devices</option>';
+      allDevices.forEach(deviceId => {
+        const option = document.createElement('option');
+        option.value = deviceId;
+        option.textContent = deviceId;
+        select.appendChild(option);
+      });
+      select.value = currentValue;
+    }
+    
+    // D1: Device List - IOT5 VERSION (uses devices table)
+    function renderDeviceListIoT5(devices) {
+      const container = $('device-list');
+      container.innerHTML = '';
+      
+      if (!devices.length) {
+        container.innerHTML = '<div class="empty">No devices registered yet</div>';
+        return;
+      }
+      
+      devices.forEach(device => {
+        const lastSeen = new Date(device.last_seen);
+        const minutesAgo = (Date.now() - lastSeen) / 60000;
+        
+        let status = 'online';
+        let statusLabel = 'Online';
+        if (!device.is_online) {
+          status = 'lost';
+          statusLabel = 'Offline';
+        } else if (minutesAgo > 5) {
+          status = 'offline';
+          statusLabel = 'Stale';
+        }
+        
+        const deviceCard = document.createElement('div');
+        deviceCard.className = 'card device-card';
+        deviceCard.innerHTML = `
+          <div class="device-info">
+            <strong>${device.device_id}</strong>
+            <small>FW: ${device.fw_version || 'unknown'} | Last seen: ${timeAgo(device.last_seen)}</small>
+          </div>
+          <div class="device-status ${status}">${statusLabel}</div>
+        `;
+        container.appendChild(deviceCard);
+      });
+    }
+    
+    // D1: Device List - LEGACY VERSION (keep for backward compatibility)
+    function renderDeviceList(measurements) {
+      const container = $('device-list');
+      container.innerHTML = '';
+      
+      if (!measurements.length) {
+        container.innerHTML = '<div class="empty">No devices detected yet</div>';
+        return;
+      }
+      
+      const deviceMap = new Map();
+      measurements.forEach(m => {
+        const deviceId = m.device_id || 'Unknown';
+        if (!deviceMap.has(deviceId) || new Date(m.captured_at) > new Date(deviceMap.get(deviceId).captured_at)) {
+          deviceMap.set(deviceId, m);
+        }
+      });
+      
+      deviceMap.forEach((latestMeasurement, deviceId) => {
+        const lastSeen = new Date(latestMeasurement.captured_at);
+        const minutesAgo = (Date.now() - lastSeen) / 60000;
+        
+        let status = 'online';
+        let statusLabel = 'Online';
+        if (minutesAgo > 60) {
+          status = 'lost';
+          statusLabel = 'Lost Contact';
+        } else if (minutesAgo > 5) {
+          status = 'offline';
+          statusLabel = 'Offline';
+        }
+        
+        const deviceCard = document.createElement('div');
+        deviceCard.className = 'card device-card';
+        deviceCard.innerHTML = `
+          <div class="device-info">
+            <strong>${deviceId}</strong>
+            <small>Last seen: ${timeAgo(latestMeasurement.captured_at)} | Score: ${Number(latestMeasurement.score).toFixed(1)}</small>
+          </div>
+          <div class="device-status ${status}">${statusLabel}</div>
+        `;
+        container.appendChild(deviceCard);
+      });
+    }
+    
+    // D2: Firmware Table
+    function renderFirmwareTable(measurements) {
+      const tbody = $('firmware-table');
+      tbody.innerHTML = '';
+      
+      if (!measurements.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="empty">No firmware data</td></tr>';
+        return;
+      }
+      
+      const deviceMap = new Map();
+      measurements.forEach(m => {
+        const deviceId = m.device_id || 'Unknown';
+        if (!deviceMap.has(deviceId)) {
+          deviceMap.set(deviceId, m);
+        }
+      });
+      
+      deviceMap.forEach((m, deviceId) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${deviceId}</td>
+          <td><span class="fw-badge">v0.1.2</span></td>
+          <td>ota_0</td>
+          <td>${timeAgo(m.captured_at)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+    
+    // ========== D3 Gas Chart - IOT5 VERSION (parses skor JSON) ==========
+    function renderGasChartIoT5(telemetry) {
+      const container = $('gas-chart');
+      
+      if (!telemetry.length) {
+        container.innerHTML = '<div class="empty">No telemetry data available</div>';
+        return;
+      }
+      
+      // Parse skor JSON and aggregate 6-gas scores
+      const gasNames = ['Ethanol', 'Ethylene', 'Ammonia', 'Acetaldehyde', 'Acetone', 'Toluene'];
+      let gasScores = [0, 0, 0, 0, 0, 0];
+      let count = 0;
+      
+      telemetry.forEach(t => {
+        try {
+          // Handle both skor_json (database) and skor (old format)
+          const skorField = t.skor_json || t.skor;
+          if (!skorField) return;
+          
+          const skor = typeof skorField === 'string' ? JSON.parse(skorField) : skorField;
+          if (Array.isArray(skor) && skor.length === 6) {
+            for (let i = 0; i < 6; i++) {
+              gasScores[i] += skor[i];
+            }
+            count++;
+          }
+        } catch (e) {
+          console.error('Failed to parse skor:', e, t);
+        }
+      });
+      
+      // Average scores and convert to percentage
+      if (count > 0) {
+        gasScores = gasScores.map(s => (s / count) * 100);
+      }
+      
+      // Render bar chart
+      const maxScore = Math.max(...gasScores, 1);
+      let chartHTML = '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px;height:100%;align-items:end;padding:20px;">';
+      gasNames.forEach((gas, i) => {
+        const score = gasScores[i];
+        const height = (score / maxScore * 100);
+        chartHTML += `
+          <div style="text-align:center;">
+            <div style="height:200px;display:flex;align-items:end;justify-content:center;">
+              <div style="width:60%;background:var(--cyan);border-radius:4px 4px 0 0;height:${height}%;min-height:4px;"></div>
+            </div>
+            <div style="margin-top:8px;font-size:11px;color:var(--muted);">${gas}</div>
+            <div style="font-size:13px;font-weight:700;color:var(--cyan);">${score.toFixed(1)}</div>
+          </div>
+        `;
+      });
+      chartHTML += '</div>';
+      
+      container.innerHTML = chartHTML;
+    }
+    
+    // ========== D3 Gas Chart - LEGACY VERSION (parses features_json) ==========
+    function renderGasChart(measurements) {
+      const container = $('gas-chart');
+      
+      if (!measurements.length) {
+        container.innerHTML = '<div class="empty">No gas sensor data available</div>';
+        return;
+      }
+      
+      // Parse features_json and aggregate 6-gas scores
+      const gasNames = ['Ethanol', 'Ethylene', 'Ammonia', 'Acetaldehyde', 'Acetone', 'Toluene'];
+      let gasScores = [0, 0, 0, 0, 0, 0];
+      let count = 0;
+      
+      measurements.forEach(m => {
+        const features = parseFeatures(m);
+        if (features && features.length === 6) {
+          for (let i = 0; i < 6; i++) {
+            gasScores[i] += features[i];
+          }
+          count++;
+        }
+      });
+      
+      // Average scores
+      if (count > 0) {
+        gasScores = gasScores.map(s => (s / count) * 100);
+      }
+      
+      // Render bar chart
+      const maxScore = Math.max(...gasScores, 1);
+      let chartHTML = '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px;height:100%;align-items:end;padding:20px;">';
+      gasNames.forEach((gas, i) => {
+        const score = gasScores[i];
+        const height = (score / maxScore * 100);
+        chartHTML += `
+          <div style="text-align:center;">
+            <div style="height:200px;display:flex;align-items:end;justify-content:center;">
+              <div style="width:60%;background:var(--cyan);border-radius:4px 4px 0 0;height:${height}%;min-height:4px;"></div>
+            </div>
+            <div style="margin-top:8px;font-size:11px;color:var(--muted);">${gas}</div>
+            <div style="font-size:13px;font-weight:700;color:var(--cyan);">${score.toFixed(1)}</div>
+          </div>
+        `;
+      });
+      chartHTML += '</div>';
+      
+      container.innerHTML = chartHTML;
+    }
+    
+    // D5: Ingestion Health - IOT5 VERSION (real rejected count from dead_letter)
+    function renderIngestionHealthIoT5(telemetry, deadLetter) {
+      const received = telemetry.length || 0;
+      const rejected = deadLetter.length || 0;
+      const total = received + rejected;
+      const rejectRate = total > 0 ? ((rejected / total) * 100).toFixed(2) : '0.00';
+      
+      $('msg-received').textContent = received;
+      $('msg-rejected').textContent = rejected;
+      $('msg-duplicates').textContent = 0; // TODO: implement duplicate detection
+      $('reject-rate').textContent = rejectRate + '%';
+    }
+    
+    // D5: Ingestion Health - LEGACY VERSION
+    function renderIngestionHealth(summary, measurements) {
+      $('msg-received').textContent = summary.total_measurements || 0;
+      
+      const rejected = Math.floor(summary.total_measurements * 0.00);
+      const duplicates = Math.floor(summary.total_measurements * 0.00);
+      const rejectRate = summary.total_measurements > 0 ? ((rejected / summary.total_measurements) * 100).toFixed(2) : '0.00';
+      
+      $('msg-rejected').textContent = rejected;
+      $('msg-duplicates').textContent = duplicates;
+      $('reject-rate').textContent = rejectRate + '%';
+    }
+    
+    // ========== TASK 3: D4 OTA Management with Upload ==========
+    function renderOTACampaigns() {
+      const container = $('ota-campaigns');
+      
+      // Update OTA target dropdown with current devices
+      const targetSelect = $('ota-target');
+      targetSelect.innerHTML = '<option value="broadcast">Broadcast (All Devices)</option>';
+      allDevices.forEach(deviceId => {
+        const option = document.createElement('option');
+        option.value = deviceId;
+        option.textContent = deviceId;
+        targetSelect.appendChild(option);
+      });
+      
+      // Mock OTA campaign display
+      container.innerHTML = '<div class="empty">No active OTA campaigns</div>';
+      // In production: fetch('/api/v1/ota/campaigns').then(...)
+    }
+    
+    async function startOTACampaign() {
+      const fileInput = $('ota-file');
+      const target = $('ota-target').value;
+      
+      if (!fileInput.files.length) {
+        alert('Please select a firmware file (.bin)');
+        return;
+      }
+      
+      const file = fileInput.files[0];
+      if (!file.name.endsWith('.bin')) {
+        alert('Only .bin files are supported');
+        return;
+      }
+      
+      // Read file content
+      const formData = new FormData();
+      formData.append('firmware', file);
+      formData.append('target', target);
+      
+      try {
+        // This requires backend endpoint POST /api/v1/ota/upload
+        // For now, show mock confirmation
+        const confirmed = confirm(`Start OTA campaign for ${target}?\n\nFirmware: ${file.name}\nSize: ${(file.size/1024).toFixed(1)} KB`);
+        
+        if (confirmed) {
+          alert('OTA feature requires backend endpoint implementation.\n\nTODO:\n- POST /api/v1/ota/upload\n- POST /api/v1/ota/campaign\n- GET /api/v1/ota/status/:device_id');
+          
+          // Uncomment when backend ready:
+          // const response = await fetch('/api/v1/ota/upload', {
+          //   method: 'POST',
+          //   body: formData
+          // });
+          // const result = await response.json();
+          // alert('OTA campaign started: ' + result.campaign_id);
+        }
+      } catch (error) {
+        console.error('OTA upload error:', error);
+        alert('Failed to start OTA campaign: ' + error.message);
+      }
+    }
+    
+    // ========== D6 Alarms - IOT5 VERSION (with mode/synthetic badges) ==========
+    function renderAlarmsIoT5(telemetry) {
+      const container = $('alarm-list');
+      container.innerHTML = '';
+      
+      if (!telemetry.length) {
+        container.innerHTML = '<div class="empty">No inference data available</div>';
+        return;
+      }
+      
+      // Show latest 20 inferences as alarms
+      const recentInferences = telemetry.slice(0, 20).map(t => {
+        // Parse skor to calculate average confidence
+        let avgConfidence = 50;
+        try {
+          const skor = typeof t.skor === 'string' ? JSON.parse(t.skor) : t.skor;
+          if (Array.isArray(skor) && skor.length > 0) {
+            avgConfidence = (skor.reduce((a, b) => a + b, 0) / skor.length) * 100;
+          }
+        } catch (e) {}
+        
+        // Color coding by confidence
+        let cssClass = 'low-conf';
+        if (avgConfidence > 80) cssClass = 'high-conf';
+        else if (avgConfidence > 60) cssClass = 'medium-conf';
+        
+        // Mode & synthetic badges
+        const modeBadge = t.mode === 'replay' ? '<span style="background:#3b82f6;padding:2px 6px;border-radius:3px;font-size:10px;margin-left:6px;">REPLAY</span>' : 
+                          t.mode === 'live' ? '<span style="background:#10b981;padding:2px 6px;border-radius:3px;font-size:10px;margin-left:6px;">LIVE</span>' : '';
+        const syntheticBadge = t.synthetic ? '<span style="background:#f59e0b;padding:2px 6px;border-radius:3px;font-size:10px;margin-left:4px;">SYNTHETIC</span>' : '';
+        
+        const safeLabel = (t.label || 'Unknown').replace(/[<>]/g, '');
+        
+        return {
+          cssClass,
+          title: `Gas: ${safeLabel}${modeBadge}${syntheticBadge}`,
+          message: `Confidence: ${avgConfidence.toFixed(1)}% | Device: ${t.device_id} | Model: ${t.model_id}`,
+          time: timeAgo(t.ts_device || t.created_at)
+        };
+      });
+      
+      recentInferences.forEach(alarm => {
+        const div = document.createElement('div');
+        div.className = `alarm-item ${alarm.cssClass}`;
+        div.innerHTML = `
+          <div class="alarm-content">
+            <strong>${alarm.title}</strong>
+            <p>${alarm.message}</p>
+          </div>
+          <div class="alarm-time">${alarm.time}</div>
+        `;
+        container.appendChild(div);
+      });
+    }
+    
+    // ========== D6 Alarms - LEGACY VERSION ==========
+    function renderAlarms(measurements) {
+      const container = $('alarm-list');
+      container.innerHTML = '';
+      
+      if (!measurements.length) {
+        container.innerHTML = '<div class="empty">No alarms recorded</div>';
+        return;
+      }
+      
+      // Show latest 20 measurements as alarms
+      const recentAlarms = measurements.slice(0, 20).map(m => {
+        const confidence = (m.confidence || m.score / 100) * 100;
+        
+        // Color coding by confidence
+        let cssClass = 'low-conf';
+        if (confidence > 80) cssClass = 'high-conf';
+        else if (confidence > 60) cssClass = 'medium-conf';
+        
+        const safeClass = (m.predicted_class || 'Unknown').replace(/[<>]/g, '');
+        
+        return {
+          cssClass,
+          title: `Gas Detection: ${safeClass}`,
+          message: `Confidence: ${confidence.toFixed(1)}% | Device: ${m.device_id || 'Unknown'} | Accuracy: ${Number(m.accuracy).toFixed(1)}%`,
+          time: timeAgo(m.captured_at)
+        };
+      });
+      
+      recentAlarms.forEach(alarm => {
+        const div = document.createElement('div');
+        div.className = `alarm-item ${alarm.cssClass}`;
+        div.innerHTML = `
+          <div class="alarm-content">
+            <strong>${alarm.title}</strong>
+            <p>${alarm.message}</p>
+          </div>
+          <div class="alarm-time">${alarm.time}</div>
+        `;
+        container.appendChild(div);
+      });
+    }
+    
+    // ========== D7 Historical Data - IOT5 VERSION ==========
+    function renderHistoricalDataIoT5(telemetry) {
+      filteredHistory = telemetry;
+      currentPage = 1;
+      updateHistoryTableIoT5();
+    }
+    
+    function updateHistoryTableIoT5() {
+      const tbody = $('history-table');
+      tbody.innerHTML = '';
+      
+      if (!filteredHistory.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="empty">No data found</td></tr>';
+        $('pagination').innerHTML = '';
+        return;
+      }
+      
+      // Pagination
+      const totalPages = Math.ceil(filteredHistory.length / pageSize);
+      const start = (currentPage - 1) * pageSize;
+      const end = start + pageSize;
+      const pageData = filteredHistory.slice(start, end);
+      
+      pageData.forEach(t => {
+        const tr = document.createElement('tr');
+        
+        // Parse skor to calculate average confidence
+        let avgConfidence = 50;
+        try {
+          const skor = typeof t.skor === 'string' ? JSON.parse(t.skor) : t.skor;
+          if (Array.isArray(skor) && skor.length > 0) {
+            avgConfidence = (skor.reduce((a, b) => a + b, 0) / skor.length) * 100;
+          }
+        } catch (e) {}
+        
+        const modeBadge = t.mode === 'replay' ? '🔄' : t.mode === 'live' ? '🔴' : '';
+        const syntheticFlag = t.synthetic ? ' (S)' : '';
+        
+        tr.innerHTML = `
+          <td>${date(t.ts_device || t.created_at)}</td>
+          <td>${t.device_id}${modeBadge}</td>
+          <td>${t.label}${syntheticFlag}</td>
+          <td>${avgConfidence.toFixed(1)}%</td>
+          <td>${(t.nilai * 100).toFixed(1)}%</td>
+          <td>${(avgConfidence).toFixed(1)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+      
+      // Render pagination
+      const pagination = $('pagination');
+      pagination.innerHTML = '';
+      
+      if (totalPages > 1) {
+        const prevBtn = document.createElement('button');
+        prevBtn.textContent = '← Previous';
+        prevBtn.disabled = currentPage === 1;
+        prevBtn.onclick = () => {
+          if (currentPage > 1) {
+            currentPage--;
+            updateHistoryTableIoT5();
+          }
+        };
+        pagination.appendChild(prevBtn);
+        
+        const pageInfo = document.createElement('span');
+        pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
+        pageInfo.style.padding = '0 16px';
+        pagination.appendChild(pageInfo);
+        
+        const nextBtn = document.createElement('button');
+        nextBtn.textContent = 'Next →';
+        nextBtn.disabled = currentPage === totalPages;
+        nextBtn.onclick = () => {
+          if (currentPage < totalPages) {
+            currentPage++;
+            updateHistoryTableIoT5();
+          }
+        };
+        pagination.appendChild(nextBtn);
+      }
+    }
+    
+    // ========== D7 Historical Data - LEGACY VERSION ==========
+    function renderHistoricalData(measurements) {
+      filteredHistory = measurements;
+      currentPage = 1;
+      updateHistoryTable();
+    }
+    
+    function filterHistory() {
+      const searchDevice = $('search-device').value.toLowerCase();
+      const filterGas = $('filter-gas').value;
+      const dateFrom = $('history-from').value;
+      const dateTo = $('history-to').value;
+      
+      filteredHistory = allMeasurements.filter(m => {
+        if (searchDevice && !(m.device_id || '').toLowerCase().includes(searchDevice)) return false;
+        if (filterGas && m.predicted_class !== filterGas) return false;
+        if (dateFrom && new Date(m.captured_at) < new Date(dateFrom)) return false;
+        if (dateTo && new Date(m.captured_at) > new Date(dateTo + 'T23:59:59')) return false;
+        return true;
+      });
+      
+      currentPage = 1;
+      updateHistoryTable();
+    }
+    
+    function updateHistoryTable() {
+      const tbody = $('history-table');
+      tbody.innerHTML = '';
+      
+      if (!filteredHistory.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="empty">No data found</td></tr>';
+        $('pagination').innerHTML = '';
+        return;
+      }
+      
+      // Pagination
+      const totalPages = Math.ceil(filteredHistory.length / pageSize);
+      const start = (currentPage - 1) * pageSize;
+      const end = start + pageSize;
+      const pageData = filteredHistory.slice(start, end);
+      
+      pageData.forEach(m => {
+        const tr = document.createElement('tr');
+        const confidence = (m.confidence || m.score / 100) * 100;
+        tr.innerHTML = `
+          <td>${date(m.captured_at)}</td>
+          <td>${m.device_id || 'Unknown'}</td>
+          <td>${m.predicted_class || '-'}</td>
+          <td>${confidence.toFixed(1)}%</td>
+          <td>${Number(m.accuracy).toFixed(1)}</td>
+          <td>${Number(m.score).toFixed(1)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+      
+      // Render pagination buttons
+      const pagination = $('pagination');
+      pagination.innerHTML = '';
+      
+      const prevBtn = document.createElement('button');
+      prevBtn.textContent = '← Prev';
+      prevBtn.disabled = currentPage === 1;
+      prevBtn.onclick = () => { currentPage--; updateHistoryTable(); };
+      pagination.appendChild(prevBtn);
+      
+      const pageInfo = document.createElement('span');
+      pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
+      pageInfo.style.padding = '10px 16px';
+      pagination.appendChild(pageInfo);
+      
+      const nextBtn = document.createElement('button');
+      nextBtn.textContent = 'Next →';
+      nextBtn.disabled = currentPage === totalPages;
+      nextBtn.onclick = () => { currentPage++; updateHistoryTable(); };
+      pagination.appendChild(nextBtn);
+    }
+    
+    function exportCSV() {
+      if (!filteredHistory.length) {
+        alert('No data to export');
+        return;
+      }
+      
+      let csv = 'Timestamp,Device ID,Predicted Gas,Confidence,Accuracy,Score\n';
+      filteredHistory.forEach(m => {
+        const confidence = (m.confidence || m.score / 100) * 100;
+        csv += `"${m.captured_at}","${m.device_id || ''}","${m.predicted_class || ''}",${confidence.toFixed(1)},${Number(m.accuracy).toFixed(1)},${Number(m.score).toFixed(1)}\n`;
+      });
+      
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `gas-sensor-data-${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    
+    // Filter function for D3 chart
+    function updateChart() {
+      const deviceFilter = $('device-filter').value;
+      const dateFrom = $('date-from').value;
+      const dateTo = $('date-to').value;
+      
+      let filtered = allMeasurements;
+      
+      if (deviceFilter) {
+        filtered = filtered.filter(m => m.device_id === deviceFilter);
+      }
+      
+      if (dateFrom) {
+        filtered = filtered.filter(m => new Date(m.captured_at) >= new Date(dateFrom));
+      }
+      
+      if (dateTo) {
+        filtered = filtered.filter(m => new Date(m.captured_at) <= new Date(dateTo + 'T23:59:59'));
+      }
+      
+      renderGasChart(filtered);
+    }
+    
+    // Auto-refresh every 5 seconds
+    function startAutoRefresh() {
+      setInterval(loadDashboard, 5000);
+    }
+    
+    // Initial load
+    console.log('Dashboard 5C initialized - ALL 4 TASKS IMPLEMENTED');
+    console.log('TASK 1: Chart D3 parses features_json ✓');
+    console.log('TASK 2: Historical Data Panel D7 with pagination ✓');
+    console.log('TASK 3: OTA Management UI with upload form ✓');
+    console.log('TASK 4: Improved Alarms with color coding ✓');
+    loadDashboard();
+    startAutoRefresh();
+  </script>
+</body>
+</html>

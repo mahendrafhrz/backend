@@ -57,6 +57,42 @@ struct Measurement {
     created_at: String,
 }
 
+// IoT5 P2 structs
+#[derive(Debug, Serialize, FromRow)]
+struct TelemetryInference {
+    id: String,
+    device_id: String,
+    msg_id: String,
+    ts_device: String,
+    ts_server: Option<String>,
+    received_at: Option<String>,
+    mode: String,
+    synthetic: bool,
+    model_id: Option<String>,  // FIXED: nullable in DB
+    tugas: Option<String>,     // FIXED: nullable in DB
+    label: String,
+    skor_json: String,
+    nilai: Option<f64>,        // FIXED: nullable in DB
+}
+
+#[derive(Debug, Serialize, FromRow)]
+struct Device {
+    device_id: String,
+    active_fw: Option<String>,
+    ota_status: Option<String>,
+    last_updated: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+struct DeadLetter {
+    id: String,
+    device_id: Option<String>,
+    topic: String,
+    payload: String,
+    error: String,
+    received_at: String,
+}
+
 #[derive(Debug, Serialize)]
 struct AnalyticsSummary {
     total_measurements: i64,
@@ -164,12 +200,17 @@ async fn main() -> Result<()> {
     let app = Router::new()
         .route("/health", get(health))
         .route("/dashboard", get(dashboard))
+        .route("/dashboard_new", get(dashboard_new))
 
         .route(
             "/api/v1/measurements",
             get(list_measurements).post(create_measurement),
         )
         .route("/api/v1/measurements/{id}", axum::routing::delete(delete_measurement))
+
+        .route("/api/v1/telemetry/inference", get(list_telemetry_inference))
+        .route("/api/v1/devices", get(list_devices))
+        .route("/api/v1/dead_letter", get(list_dead_letter))
 
         .route("/api/v1/analytics/summary", get(summary))
         .route("/api/v1/reports/analytics.pdf", get(analytics_pdf))
@@ -194,6 +235,87 @@ async fn health() -> Json<serde_json::Value> {
 
 async fn dashboard() -> Html<&'static str> {
     Html(include_str!("../dashboard.html"))
+}
+
+async fn dashboard_new() -> Html<&'static str> {
+    Html(include_str!("../dashboard_new.html"))
+}
+
+async fn list_telemetry_inference(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<Vec<TelemetryInference>>, ApiError> {
+    let query = if is_postgres() {
+        "SELECT id, device_id, msg_id, 
+         COALESCE(ts_device::text, '') as ts_device,
+         COALESCE(ts_server::text, '') as ts_server,
+         COALESCE(ts_server::text, '') as received_at,
+         mode, synthetic, model_id, tugas, label, 
+         COALESCE(skor_json, '[]') as skor_json, 
+         COALESCE(nilai, 0)::float8 as nilai
+         FROM telemetry_inference 
+         ORDER BY ts_server DESC NULLS LAST
+         LIMIT 1000"
+    } else {
+        "SELECT id, device_id, msg_id, 
+         COALESCE(ts_device, '') as ts_device, 
+         COALESCE(ts_server, '') as ts_server, 
+         COALESCE(ts_server, '') as received_at,
+         mode, synthetic, model_id, tugas, label, 
+         COALESCE(skor_json, '[]') as skor_json, 
+         COALESCE(nilai, 0) as nilai
+         FROM telemetry_inference 
+         ORDER BY ts_server DESC 
+         LIMIT 1000"
+    };
+    
+    let rows = sqlx::query_as::<_, TelemetryInference>(query)
+        .fetch_all(&state.pool)
+        .await?;
+    Ok(Json(rows))
+}
+
+async fn list_devices(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<Vec<Device>>, ApiError> {
+    let query = if is_postgres() {
+        "SELECT device_id, active_fw, ota_status,
+         to_char(last_updated, 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') as last_updated
+         FROM devices 
+         ORDER BY last_updated DESC"
+    } else {
+        "SELECT device_id, active_fw, ota_status, last_updated
+         FROM devices 
+         ORDER BY last_updated DESC"
+    };
+    
+    let rows = sqlx::query_as::<_, Device>(query)
+        .fetch_all(&state.pool)
+        .await
+        .unwrap_or_else(|_| vec![]);
+    Ok(Json(rows))
+}
+
+async fn list_dead_letter(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<Vec<DeadLetter>>, ApiError> {
+    let query = if is_postgres() {
+        "SELECT id, device_id, topic, payload, error,
+         to_char(received_at, 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') as received_at
+         FROM dead_letter 
+         ORDER BY received_at DESC 
+         LIMIT 100"
+    } else {
+        "SELECT id, device_id, topic, payload, error, received_at
+         FROM dead_letter 
+         ORDER BY received_at DESC 
+         LIMIT 100"
+    };
+    
+    let rows = sqlx::query_as::<_, DeadLetter>(query)
+        .fetch_all(&state.pool)
+        .await
+        .unwrap_or_else(|_| vec![]);
+    Ok(Json(rows))
 }
 
 async fn list_measurements(
@@ -242,10 +364,55 @@ async fn create_measurement(
         .bind(payload.source.unwrap_or_else(|| "api".to_string()))
         .bind(&payload.device_id)
         .bind(&features_json)
-        .bind(captured_at)
-        .bind(created_at)
+        .bind(&captured_at)
+        .bind(&created_at)
         .execute(&state.pool)
         .await?;
+    
+    // ALSO save to telemetry_inference for IoT5 P2 dashboard compatibility
+    let telemetry_id = Uuid::new_v4().to_string();
+    let skor_json = features_json.clone().unwrap_or_else(|| "[0,0,0,0,0,0]".to_string());
+    let confidence_val = payload.confidence.unwrap_or(payload.score / 100.0);
+    let label = payload.predicted_class.clone().unwrap_or_else(|| "unknown".to_string());
+    
+    // Map label to label_idx
+    let label_idx = match label.to_lowercase().as_str() {
+        "toluena" => 0,
+        "etilena" => 1,
+        "amonia" => 2,
+        "aseton" => 3,
+        "asetaldehida" => 4,
+        "etanol" => 5,
+        _ => 0,
+    };
+    
+    let telemetry_insert_sql = if is_postgres() {
+        "INSERT INTO telemetry_inference (
+            id, device_id, msg_id, ts_device, mode, synthetic, 
+            model_id, tugas, label, label_idx, skor_json, nilai
+         ) VALUES ($1, $2, $3, $4::timestamp with time zone, $5, $6, $7, $8, $9, $10, $11, $12)"
+    } else {
+        "INSERT INTO telemetry_inference (
+            id, device_id, msg_id, ts_device, mode, synthetic,
+            model_id, tugas, label, label_idx, skor_json, nilai
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    };
+    
+    let _ = sqlx::query(telemetry_insert_sql)
+        .bind(&telemetry_id)
+        .bind(&payload.device_id)
+        .bind(format!("esp32-{}", id))
+        .bind(&captured_at)
+        .bind("live")
+        .bind(false)
+        .bind("ESP32-LEGACY-V1")
+        .bind("6-gas-classification")
+        .bind(&label)
+        .bind(label_idx)
+        .bind(&skor_json)
+        .bind(confidence_val)
+        .execute(&state.pool)
+        .await;
 
     let select_sql = if is_postgres() {
         "SELECT id, sample_id, CAST(score AS DOUBLE PRECISION) AS score,
