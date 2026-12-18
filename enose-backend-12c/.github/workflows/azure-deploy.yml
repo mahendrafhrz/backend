@@ -1,0 +1,45 @@
+name: Deploy to Azure App Service
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'enose-backend-12c/**'
+      - '.github/workflows/azure-deploy.yml'
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v2
+    
+    - name: Log in to Azure Container Registry
+      uses: docker/login-action@v2
+      with:
+        registry: enosedashboard2024.azurecr.io
+        username: ${{ secrets.AZURE_REGISTRY_USERNAME }}
+        password: ${{ secrets.AZURE_REGISTRY_PASSWORD }}
+    
+    - name: Build and push Docker image
+      uses: docker/build-push-action@v4
+      with:
+        context: ./enose-backend-12c
+        push: true
+        tags: |
+          enosedashboard2024.azurecr.io/enose-backend:latest
+          enosedashboard2024.azurecr.io/enose-backend:${{ github.sha }}
+        cache-from: type=registry,ref=enosedashboard2024.azurecr.io/enose-backend:latest
+        cache-to: type=inline
+    
+    - name: Deploy to Azure Web App
+      uses: azure/webapps-deploy@v2
+      with:
+        app-name: enose-dashboard-app
+        publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+        images: enosedashboard2024.azurecr.io/enose-backend:latest
