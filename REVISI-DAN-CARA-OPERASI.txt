@@ -1,0 +1,613 @@
+================================================================================
+REVISI DARI VERSI SEBELUMNYA
+================================================================================
+
+1. TIDAK ADA PERUBAHAN LOGIKA
+   - Semua mnemonic SAMA PERSIS dengan yang sebelumnya
+   - Hanya disajikan dalam format yang lebih jelas dan terstruktur
+   - File mnemonic-cooling-tower.txt adalah versi murni tanpa keterangan
+
+2. PENAMBAHAN DOKUMENTASI
+   - Ladder diagram lengkap dalam HTML dengan penjelasan tiap rung
+   - Cara operasi yang lebih detail dan step-by-step
+   - Tabel troubleshooting yang lebih lengkap
+
+3. KLARIFIKASI PARAMETER PIDAT
+   - D105 = #0003 (bit 00=1 untuk cooling, bit 01=1 untuk update parameter)
+   - D106 = #1414 (konfigurasi I/O PIDAT)
+   - Masih perlu dicek di manual W483 halaman PIDAT
+
+================================================================================
+CARA OPERASI/SIMULASI LENGKAP
+================================================================================
+
+BAGIAN 1: PERSIAPAN
+-------------------
+
+1.1. BUAT PROJECT BARU
+   a. Buka CX-Programmer
+   b. File > New
+   c. Pilih Device Type: CP1E
+   d. Klik Settings, pilih CPU Unit: N30S1DR-A (atau N30(S1))
+   e. Klik OK
+
+1.2. INPUT MNEMONIC
+   a. Buka Section1 (klik dua kali di pohon kiri)
+   b. View > Mnemonics (atau Alt+M)
+   c. Buka file mnemonic-cooling-tower.txt di Notepad
+   d. Salin SEMUA isi file (Ctrl+A, Ctrl+C)
+   e. Tempel di tampilan mnemonic (Ctrl+V)
+   f. View > Ladder Diagrams (atau Alt+L) untuk melihat ladder
+   g. Pastikan tidak ada yang merah
+
+1.3. COMPILE
+   a. Program > Compile (atau Ctrl+F7)
+   b. Lihat output window di bawah
+   c. Harus ada pesan: "0 error(s), 0 warning(s)"
+   
+   JIKA ADA ERROR:
+   - Screenshot error dan nomor rungnya
+   - Kemungkinan simulator tidak support PIDAT(191)
+
+================================================================================
+
+BAGIAN 2: MEMULAI SIMULASI
+--------------------------
+
+2.1. MASUK MODE SIMULATOR
+   a. Simulation > Work Online Simulator
+   b. Jika ditanya "Transfer the program?", klik YES
+   c. Tunggu hingga status jadi MONITOR atau RUN
+   d. Pastikan PLC status: RUN (pojok kiri bawah)
+
+2.2. BUKA WATCH WINDOW
+   a. View > Windows > Watch
+   b. Tambahkan alamat berikut (klik baris kosong, ketik alamat, Enter):
+   
+      ALAMAT         NAMA/FUNGSI
+      ------         -----------
+      W0.00          Start button
+      W0.01          Stop button
+      W0.02          Reset button
+      W0.03          Auto/Manual (1=Auto)
+      
+      W1.00          LSLL (Level Low-Low)
+      W1.01          LSHH (Level High-High)
+      W1.02          Fan Overload
+      W1.03          E-Stop
+      
+      W10.00         SYS_RUN (sistem jalan)
+      W10.01         TRIP_LSLL
+      W10.02         TRIP_TAHH (suhu high-high)
+      W10.03         TRIP_FAN
+      W10.04         TRIP_ESTOP
+      W10.05         ANY_TRIP (ada trip)
+      W10.06         TAH (alarm suhu high)
+      W10.07         PID_EN (PID aktif)
+      W10.09         PID_ERR (error PIDAT)
+      
+      W20.00         Pompa P-101
+      W20.01         Fan M-102
+      W20.02         Make-up valve XV-101
+      W20.03         Izin beban panas
+      W20.04         Alarm umum
+      
+      D0             Setpoint (SV), 0.1°C
+      D1             Manual MV, 0.1%
+      D2             Beban panas, %
+      D10            Suhu basin (PV), 0.1°C
+      D20            Speed command fan, 0.1%
+      D40            Suhu model internal, 0.01°C
+      D41            PV untuk PIDAT (0-4095)
+      D43            MV dari PIDAT (0-4095)
+      D44            MV manual (0-4095)
+      D45            MV final (0-4095)
+      D100           SV untuk PIDAT (0-4095)
+      D101           PB (Proportional Band)
+      D102           Ti (Integral time)
+      D103           Td (Derivative time)
+
+   c. OPTIONAL: Ubah format tampilan ke Decimal
+      - Klik kanan header kolom "Present Value"
+      - Pilih Radix: Decimal (atau Signed Decimal untuk melihat nilai negatif)
+
+2.3. CEK NILAI AWAL (SEBELUM START)
+   
+   Setelah simulator RUN, cek nilai berikut:
+   
+   ALAMAT    NILAI DESIMAL    ARTI
+   ------    -------------    -----
+   D0        300              Setpoint 30.0°C
+   D1        0                Manual 0%
+   D2        30               Beban panas 30%
+   D10       250              Suhu 25.0°C (awal)
+   D40       2500             Suhu model 25.00°C
+   W0.03     ON (1)           Mode Auto
+   
+   D100      1228             SV PIDAT (harus ada)
+   D101      100              PB = 10.0%
+   D102      20               Ti = 20
+   D104      100              Sampling time
+   D105      3 (hex)          Control bits
+   D106      5140 (hex 1414)  I/O config
+   
+   SEMUA W1.xx   OFF (0)      Tidak ada alarm input
+   SEMUA W10.xx  OFF (0)      Tidak ada trip
+   SEMUA W20.xx  OFF (0)      Output belum aktif
+
+   JIKA NILAI AWAL SALAH:
+   - Simulation > Reset PLC
+   - Work Online Simulator lagi
+
+================================================================================
+
+BAGIAN 3: OPERASI NORMAL
+-------------------------
+
+3.1. MENYALAKAN SISTEM
+
+   LANGKAH 1: Tekan Start
+   a. Klik kanan W0.00 di Watch window
+   b. Pilih "Set" > "On"
+   c. Klik kanan W0.00 lagi
+   d. Pilih "Set" > "Off"
+   
+   (Ini mensimulasikan tombol momentary - tekan lalu lepas)
+
+   LANGKAH 2: Verifikasi Output
+   Segera setelah Start, cek:
+   
+   ALAMAT    HARUS      ARTI
+   ------    -----      ----
+   W10.00    ON         Sistem jalan (seal-in aktif)
+   W20.00    ON         Pompa P-101 jalan
+   W20.01    ON         Fan M-102 jalan
+   W20.03    ON         Izin beban panas
+   W10.07    ON         PID aktif
+   W10.09    OFF        PID tidak error
+   
+   JIKA W10.09 = ON (PID ERROR):
+   - PIDAT mungkin tidak didukung simulator
+   - Laporkan untuk ganti ke PID manual
+
+3.2. MENGAMATI PROSES NORMAL (TUNGGU 3-5 MENIT)
+
+   Yang akan terjadi:
+   
+   WAKTU     D10 (Suhu)    D20 (Fan)    KETERANGAN
+   -----     ----------    ---------    ----------
+   0 detik   250 (25°C)    ~0           Awal, suhu rendah
+   10 detik  260-270       100-200      Suhu naik, PID mulai bereaksi
+   30 detik  280-290       300-400      Mendekati setpoint
+   1 menit   295-305       450-550      Stabil di sekitar 30°C
+   2 menit   298-302       500-600      Osilasi kecil
+   5 menit   ~300          ~560         Setpoint tercapai
+   
+   CATATAN:
+   - D10 dibaca sebagai 0.1°C, jadi 300 = 30.0°C
+   - D20 dibaca sebagai 0.1%, jadi 560 = 56.0%
+   - Waktu dan nilai tergantung parameter PID
+
+   INDIKATOR SISTEM BEKERJA BAIK:
+   ✓ D10 bergerak naik dari 250
+   ✓ D43 (output PIDAT) berubah-ubah
+   ✓ D20 (fan) mengikuti D43
+   ✓ Setelah beberapa menit D10 stabil di sekitar 300
+
+3.3. MEMBACA NILAI
+
+   Untuk membaca nilai dalam desimal normal:
+   
+   ALAMAT    CARA BACA           CONTOH
+   ------    ---------           ------
+   D10       Nilai / 10          305 → 30.5°C
+   D20       Nilai / 10          567 → 56.7%
+   D0        Nilai / 10          300 → 30.0°C
+   D1        Nilai / 10          750 → 75.0%
+   D2        Langsung            30 → 30%
+   D40       Nilai / 100         3045 → 30.45°C (internal)
+
+================================================================================
+
+BAGIAN 4: UJI GANGGUAN (DISTURBANCE)
+-------------------------------------
+
+4.1. UJI BEBAN NAIK
+
+   TUJUAN: Melihat apakah PID bisa mengatasi gangguan
+
+   LANGKAH:
+   1. Pastikan sistem sudah stabil (D10 sekitar 300)
+   2. Klik dua kali nilai D2 di Watch window
+   3. Ubah dari 30 menjadi 50
+   4. Tekan Enter
+   
+   HASIL YANG DIHARAPKAN:
+   - D10 naik sedikit (misalnya 300 → 310)
+   - D20 (fan) naik cepat (misalnya 560 → 750)
+   - Dalam 1-2 menit, D10 kembali turun ke sekitar 300
+   - D20 stabil di nilai yang lebih tinggi (~830)
+   
+   KESIMPULAN:
+   ✓ PID berhasil mengatasi gangguan beban
+   
+   KEMBALIKAN: Ubah D2 kembali ke 30
+
+4.2. UJI SETPOINT NAIK
+
+   TUJUAN: Melihat tracking setpoint
+
+   LANGKAH:
+   1. Ubah D0 dari 300 menjadi 350 (setpoint 35°C)
+   
+   HASIL YANG DIHARAPKAN:
+   - D20 turun (fan pelan karena suhu masih rendah)
+   - D10 naik perlahan menuju 350
+   - Dalam beberapa menit, D10 stabil di ~350
+   
+   KEMBALIKAN: Ubah D0 kembali ke 300
+
+================================================================================
+
+BAGIAN 5: MODE MANUAL
+----------------------
+
+5.1. PINDAH KE MANUAL
+
+   LANGKAH:
+   1. Klik kanan W0.03 di Watch window
+   2. Pilih "Set" > "Off"
+   
+   HASIL:
+   - W0.03 = OFF (mode Manual)
+   - W10.07 = OFF (PID nonaktif)
+   - D45 = D44 (MV dari input manual)
+
+5.2. KONTROL MANUAL
+
+   LANGKAH:
+   1. Klik dua kali D1 (input manual)
+   2. Ubah nilai, misalnya:
+      - 0 → fan 0%
+      - 500 → fan 50%
+      - 1000 → fan 100%
+   3. Tekan Enter
+   
+   HASIL:
+   - D20 mengikuti D1 (dengan konversi)
+   - D10 (suhu) berubah sesuai fan
+   - Jika D1=0, suhu naik
+   - Jika D1=1000, suhu turun
+
+5.3. KEMBALI KE AUTO
+
+   LANGKAH:
+   1. Klik kanan W0.03
+   2. Pilih "Set" > "On"
+   
+   HASIL:
+   - W10.07 = ON (PID aktif kembali)
+   - PID mengambil alih kontrol
+
+================================================================================
+
+BAGIAN 6: UJI SAFETY INTERLOCK
+-------------------------------
+
+6.1. UJI LEVEL LOW-LOW (LSLL)
+
+   SKENARIO: Level air basin turun drastis
+   
+   LANGKAH:
+   1. Pastikan sistem jalan normal
+   2. Klik kanan W1.00
+   3. Set > On
+   
+   HASIL YANG DIHARAPKAN:
+   - W10.01 = ON (trip LSLL aktif)
+   - W10.05 = ON (ada trip)
+   - W20.00 = OFF (pompa stop)
+   - W20.01 = OFF (fan stop)
+   - W20.02 = ON (make-up valve buka)
+   - W20.03 = OFF (izin panas OFF)
+   - W20.04 = ON (alarm umum)
+   
+   RESET:
+   a. Set W1.00 > Off (level normal kembali)
+   b. Tekan Reset: W0.02 On lalu Off
+   c. Cek W10.01 = OFF (trip clear)
+   d. Tekan Start: W0.00 On lalu Off
+   e. Sistem jalan kembali
+
+6.2. UJI LEVEL HIGH-HIGH (LSHH)
+
+   SKENARIO: Level air basin terlalu tinggi
+   
+   LANGKAH:
+   1. Pastikan sistem jalan normal
+   2. Set W1.01 > On
+   
+   HASIL YANG DIHARAPKAN:
+   - W20.02 = OFF (make-up valve tutup)
+   - W20.04 = ON (alarm umum)
+   - Pompa dan fan tetap jalan
+   - Tidak ada trip
+   
+   RESET:
+   a. Set W1.01 > Off
+
+6.3. UJI SUHU HIGH-HIGH (TAHH) - TRIP OVER-TEMPERATURE
+
+   SKENARIO: Suhu basin melebihi 40°C
+   
+   PERSIAPAN:
+   1. Pindah ke Manual: W0.03 > Off
+   2. Set fan minimum: D1 = 0
+   3. Set beban maksimum: D2 = 60
+   
+   LANGKAH:
+   4. Tunggu hingga D10 naik
+   5. Pantau D10 setiap 10 detik
+   6. Ketika D10 ≥ 400 (40.0°C), trip akan aktif
+   
+   HASIL YANG DIHARAPKAN (SAAT D10 ≥ 400):
+   - W10.02 = ON (trip TAHH aktif)
+   - W10.05 = ON (ada trip)
+   - W10.07 = OFF (PID dinonaktifkan)
+   - W20.01 = ON (fan TETAP jalan - override)
+   - W20.03 = OFF (izin panas OFF)
+   - D45 = 4095 (fan dipaksa 100%)
+   - D20 = ~1000 (100%)
+   - W20.04 = ON (alarm umum)
+   
+   CATATAN PENTING:
+   ✓ Fan TIDAK mati saat trip suhu (berbeda dengan trip lain)
+   ✓ Fan dipaksa 100% untuk mendinginkan
+   ✓ Pompa tetap jalan
+   
+   RESET:
+   a. Tunggu D10 turun di bawah 400
+      ATAU ubah manual: D1 = 1000, tunggu suhu turun
+   b. Set D2 = 30 (beban normal)
+   c. Set W0.03 > On (kembali ke Auto)
+   d. Tekan Reset: W0.02 On lalu Off
+   e. Cek W10.02 = OFF
+   f. Sistem akan lanjut tanpa perlu Start ulang
+
+6.4. UJI FAN OVERLOAD
+
+   SKENARIO: Fan mengalami overload/fault
+   
+   LANGKAH:
+   1. Set W1.02 > On
+   
+   HASIL YANG DIHARAPKAN:
+   - W10.03 = ON (trip fan aktif)
+   - W10.05 = ON (ada trip)
+   - W20.01 = OFF (fan stop)
+   - W20.03 = OFF (izin panas OFF)
+   - W20.00 = ON (pompa tetap jalan)
+   - W20.04 = ON (alarm)
+   
+   RESET:
+   a. Set W1.02 > Off
+   b. Tekan Reset: W0.02 On lalu Off
+   c. Sistem lanjut tanpa Start ulang
+
+6.5. UJI E-STOP (EMERGENCY STOP)
+
+   SKENARIO: Tombol emergency ditekan
+   
+   LANGKAH:
+   1. Set W1.03 > On
+   
+   HASIL YANG DIHARAPKAN:
+   - W10.04 = ON (trip E-Stop aktif)
+   - W10.05 = ON (ada trip)
+   - W20.00 = OFF (pompa stop)
+   - W20.01 = OFF (fan stop)
+   - W20.02 = OFF (make-up valve tutup)
+   - W20.03 = OFF (izin panas OFF)
+   - W20.04 = ON (alarm)
+   - SEMUA OUTPUT MATI
+   
+   RESET:
+   a. Set W1.03 > Off (E-Stop dilepas)
+   b. Tekan Reset: W0.02 On lalu Off
+   c. Cek W10.04 = OFF
+   d. Tekan Start: W0.00 On lalu Off
+   e. Sistem jalan kembali
+
+6.6. UJI ALARM SUHU HIGH (TAH) - TANPA TRIP
+
+   SKENARIO: Suhu tinggi tapi belum berbahaya
+   
+   LANGKAH:
+   1. Manual: W0.03 > Off
+   2. D1 = 300 (fan 30%)
+   3. D2 = 50 (beban tinggi)
+   4. Tunggu D10 naik
+   5. Ketika D10 ≥ 350 (35.0°C), alarm aktif
+   
+   HASIL:
+   - W10.06 = ON (alarm TAH)
+   - W20.04 = ON (alarm umum)
+   - Tidak ada trip
+   - Sistem tetap jalan normal
+   
+   RESET:
+   a. D1 = 800 (naikkan fan)
+   b. Tunggu D10 turun di bawah 350
+   c. W10.06 = OFF (alarm clear)
+
+================================================================================
+
+BAGIAN 7: STOP SISTEM
+----------------------
+
+7.1. STOP NORMAL
+
+   LANGKAH:
+   1. Klik kanan W0.01
+   2. Set > On lalu Set > Off
+   
+   HASIL:
+   - W10.00 = OFF (sistem stop)
+   - Semua output OFF kecuali yang ada trip
+
+7.2. KELUAR DARI SIMULATOR
+
+   LANGKAH:
+   1. Simulation > Work Offline
+   2. File > Save (simpan project jika perlu)
+   3. File > Exit
+
+================================================================================
+
+BAGIAN 8: TROUBLESHOOTING
+--------------------------
+
+8.1. FAN TIDAK BERGERAK (D20 = 0)
+
+   CEK 1: PID Aktif?
+   - W10.07 harus ON
+   - Jika OFF, cek:
+     • W0.03 (Auto) = ON?
+     • W10.00 (SYS_RUN) = ON?
+     • W10.02, W10.03, W10.04 (trip) = OFF?
+   
+   CEK 2: PIDAT Bekerja?
+   Tambahkan ke Watch:
+   - D100 harus ~1228 (SV scaled)
+   - D41 harus berubah sesuai D10
+   - D43 harus > 0 dan berubah-ubah
+   - D45 harus = D43
+   
+   Jika D43 = 0 terus:
+   → PIDAT tidak bekerja, cek parameter D104-D106
+   
+   CEK 3: Jalur Output?
+   - Coba Manual: W0.03 > Off, D1 = 500
+   - Jika D20 tetap 0 → ada rung yang salah (R15, R18, R19, R20)
+   - Jika D20 jadi ~499 → jalur output OK, masalah di PIDAT
+
+8.2. PIDAT ERROR (W10.09 = ON)
+
+   KEMUNGKINAN:
+   1. Simulator tidak support PIDAT(191)
+   2. Parameter salah (D105, D106)
+   3. Data area overlap
+   
+   SOLUSI:
+   - Screenshot parameter D104-D110
+   - Laporkan untuk ganti ke PID manual (P+I dengan instruksi aritmetika)
+
+8.3. SUHU TIDAK BERUBAH (D10 TETAP)
+
+   CEK:
+   - D40 berubah? (model plant internal)
+   - W10.08 muncul pulsa? (setiap 1 detik ON sebentar)
+   
+   Jika D40 tetap:
+   - Model plant tidak jalan
+   - Cek R21-R24
+
+8.4. TRIP TIDAK BISA RESET
+
+   CEK:
+   1. Penyebab sudah dihilangkan?
+      - W1.xx input harus OFF
+      - Atau D10 < D31 (untuk trip suhu)
+   2. Sudah tekan Reset? (W0.02 On lalu Off)
+   3. Urutan reset:
+      a. Hilangkan penyebab
+      b. Reset
+      c. Start (jika perlu)
+
+8.5. SISTEM TIDAK START
+
+   CEK INPUT TRIP:
+   - W1.00 (LSLL) = OFF?
+   - W1.03 (E-Stop) = OFF?
+   - W10.01 (trip LSLL) = OFF?
+   - W10.04 (trip E-Stop) = OFF?
+   
+   Jika ada yang ON:
+   → Reset dulu (W0.02 On lalu Off)
+
+================================================================================
+
+BAGIAN 9: DATA UNTUK LAPORAN
+-----------------------------
+
+9.1. SCREENSHOT YANG PERLU DIAMBIL
+
+   1. Ladder diagram (beberapa rung penting):
+      - R0 (inisialisasi)
+      - R7 (seal-in)
+      - R16-R17 (PIDAT)
+      - R24 (model plant)
+   
+   2. Watch window saat operasi normal:
+      - Semua bit W0, W1, W10, W20
+      - Semua data D0, D1, D2, D10, D20, D40
+   
+   3. Grafik trend (jika ada):
+      - D10 vs waktu (respons suhu)
+      - D20 vs waktu (output fan)
+   
+   4. Uji gangguan:
+      - Sebelum gangguan
+      - Saat gangguan (D2 = 50)
+      - Setelah stabil kembali
+   
+   5. Uji trip:
+      - Sebelum trip
+      - Saat trip aktif
+      - Setelah reset
+
+9.2. DATA NUMERIK UNTUK TABEL
+
+   Catat nilai berikut:
+   
+   KONDISI          D10    D20    W20.00  W20.01  W20.03
+   -------          ---    ---    ------  ------  ------
+   Initial          250    0      OFF     OFF     OFF
+   Startup (10s)    270    150    ON      ON      ON
+   Steady (5min)    300    560    ON      ON      ON
+   Beban 50%        310    830    ON      ON      ON
+   Manual 50%       ???    500    ON      ON      ON
+   Trip TAHH        400    1000   ON      ON      OFF
+   Trip LSLL        ???    0      OFF     OFF     OFF
+   Trip E-Stop      ???    0      OFF     OFF     OFF
+
+================================================================================
+
+RINGKASAN LANGKAH CEPAT
+========================
+
+MENYALAKAN:
+1. Work Online Simulator
+2. W0.00 On lalu Off (Start)
+3. Tunggu 3-5 menit
+
+CEK NORMAL:
+- W20.00, W20.01 = ON
+- W10.09 = OFF
+- D10 menuju 300
+
+UJI GANGGUAN:
+- D2 = 50 (beban naik)
+
+UJI TRIP:
+- W1.00 On (level low)
+- W1.03 On (E-Stop)
+
+RESET:
+1. Hilangkan penyebab
+2. W0.02 On lalu Off (Reset)
+3. W0.00 On lalu Off (Start jika perlu)
+
+================================================================================
+SELESAI
+================================================================================

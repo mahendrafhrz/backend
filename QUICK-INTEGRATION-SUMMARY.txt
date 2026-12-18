@@ -1,0 +1,47 @@
+================================================================================
+  QUICK INTEGRATION SUMMARY - ESP32 → Dashboard E-Nose
+================================================================================
+
+📡 MQTT BROKER
+  Host: broker.hivemq.com
+  Port: 1883
+  Auth: NONE (public broker)
+
+✅ TOPIC FORMAT (WORKS NOW)
+  enose/{device_id}/measurement
+  Example: enose/g01-b01/measurement
+
+✅ JSON FORMAT (WORKS NOW)
+  {
+    "sample_id": 0,
+    "score": 89.0,
+    "accuracy": 89.0,
+    "predicted_class": "Etanol",
+    "confidence": 0.89,
+    "device_id": "g01-b01",
+    "features": [0.89, 0.04, 0.02, 0.03, 0.01, 0.01],
+    "source": "mqtt_p2",
+    "captured_at": "2026-12-15T18:00:00Z"
+  }
+
+Gas Names (Must capitalize!):
+  Etanol, Etilena, Amonia, Asetaldehida, Aseton, Toluena
+
+❌ NOT SUPPORTED YET
+  Topic: iot5/{tenant}/{device_id}/telemetry/inference
+  Format: P2 pure payload
+  
+  Workaround: Convert P2 → legacy format (see full guide)
+
+🧪 TEST FROM LAPTOP
+  mosquitto_pub -h broker.hivemq.com -p 1883 \
+    -t "enose/TEST/measurement" \
+    -m '{"sample_id":0,"score":85,"accuracy":85,"predicted_class":"Etanol","confidence":0.85,"device_id":"TEST","source":"test"}'
+
+📊 DASHBOARD URL
+  https://enose-dashboard-app.azurewebsites.net/dashboard_new
+
+📖 FULL GUIDE
+  C:\Users\User\group-a2-c12-iot\INTEGRATION-GUIDE-ESP32-TO-DASHBOARD.txt
+
+================================================================================

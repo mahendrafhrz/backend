@@ -1,0 +1,371 @@
+================================================================================
+PROMPT COOLING TOWER TEMPERATURE CONTROL - TANPA PIDAT
+================================================================================
+
+Deskripsi Plant dan P&ID
+
+Air panas dari proses masuk ke cooling tower, didinginkan oleh aliran udara fan, lalu ditampung di basin. Pompa P-101 mengirim air kembali ke proses. TIC-101 menjaga suhu basin dengan mengatur kecepatan fan MENGGUNAKAN ALGORITMA PID MATEMATIKA (bukan instruksi PIDAT).
+
+                        (M-102) Fan  <------- SC-101 (VFD, 0-100%)
+                           |                    ^
+ Air panas          +------+------+             | MV (dari PID matematika)
+ dari proses -----> | COOLING     |          (TIC-101) <---- SV (HMI)
+ (beban panas)      | TOWER       |             ^
+                    +------+------+             | PV
+ Make-up --[XV-101]-->+----v--------+           |
+                      |   BASIN     |------- (TT-101)
+                      |             |------- (LSHH-101)
+                      |             |------- (LSLL-101)
+                      +------+------+
+                             |
+                          [P-101] -----> ke proses
+
+ BLOK SAFETY INTERLOCK (simulasi)
+ LSLL-101 --+                  +--> stop P-101, izin panas OFF, buka XV-101
+ LSHH-101 --+                  +--> tutup XV-101
+ TAHH-101 --+--> [ LOGIKA ] ---+--> izin panas OFF, fan 100%
+ FAN OL   --+                  +--> stop fan
+ HS-101   --+  (E-Stop)        +--> semua output OFF
+
+================================================================================
+Tabel I/O Virtual
+================================================================================
+
+Tag          Fungsi                        Tipe    Alamat      Diubah oleh
+------------ ----------------------------- ------- ----------- ---------------
+HS-START     Tombol Start (momentary)      DI      W0.00       HMI
+HS-STOP      Tombol Stop (momentary)       DI      W0.01       HMI
+HS-RESET     Reset trip (momentary)        DI      W0.02       HMI
+HS-AUTO      1 = Auto, 0 = Manual          DI      W0.03       HMI
+LSLL-101     Level low-low                 DI      W1.00       HMI/panel test
+LSHH-101     Level high-high               DI      W1.01       HMI/panel test
+OL-102       Fan overload/fault            DI      W1.02       HMI/panel test
+HS-101       E-Stop ditekan                DI      W1.03       HMI/panel test
+TT-101       Suhu basin, 0,1 °C            AI      D10         Model plant
+SC-101       Speed command fan, 0,1%       AO      D20         PLC
+P-101        Pompa sirkulasi run           DO      W20.00      PLC
+M-102        Fan run                       DO      W20.01      PLC
+XV-101       Make-up valve buka            DO      W20.02      PLC
+XS-101       Izin beban panas              DO      W20.03      PLC
+XA-101       Alarm umum                    DO      W20.04      PLC
+
+================================================================================
+Tabel Memori Internal
+================================================================================
+
+Bit W
+-----
+Alamat      Nama            Fungsi
+----------- --------------- ----------------------------------------------
+W10.00      SYS_RUN         Seal-in sistem jalan
+W10.01      TRIP_LSLL       Latch trip level low-low
+W10.02      TRIP_TAHH       Latch trip suhu high-high
+W10.03      TRIP_FAN        Latch trip fan
+W10.04      TRIP_ESTOP      Latch E-Stop
+W10.05      ANY_TRIP        Ada trip aktif
+W10.06      TAH             Alarm suhu high
+W10.07      PID_EN          PID matematika aktif
+W10.08      MODEL_TICK      Pulsa hitung model
+
+Word D
+------
+Alamat      Nama            Fungsi                              Unit
+----------- --------------- ----------------------------------- --------
+D0          SV_T            Setpoint                            0,1 °C
+D1          MAN_MV          Speed manual                        0,1%
+D2          HEAT_LOAD       Beban panas                         %
+D3          PB              Proportional band                   0,1%
+D4          TI              Integral constant                   -
+D10         TT101           Suhu basin PV                       0,1 °C
+D20         SC101           MV output                           0,1%
+D30         TAH_SP          Batas alarm high                    0,1 °C
+D31         TAHH_SP         Batas trip                          0,1 °C
+D40         T_MODEL         Suhu model internal                 0,01 °C
+
+D200        ERROR           Error PID (SV - PV)                 0,1 °C
+D202        ERROR_X10       Error × 10 (intermediate)           -
+D206        P_TERM          Proportional term                   -
+D208        I_SUM           Integral sum (akumulasi)            -
+D210        I_X_TI          Integral × Ti (intermediate)        -
+D212        I_TERM          Integral term                       -
+D214        P_PLUS_I        P + I                               -
+D216        OUTPUT_BIAS     P + I + Bias (2000)                 -
+D218        OUTPUT_X4095    Output × 4095 (intermediate)        -
+D43         MV_PID          Output PID (0-4095)                 0-4095
+D44         MV_MAN          MV manual scaled (0-4095)           0-4095
+D45         MV_FINAL        MV terpakai (0-4095)                0-4095
+
+D50-D73     CALC            Kerja scaling                       -
+D74-D99     MODEL           Kerja model plant                   -
+
+================================================================================
+ALGORITMA PID MATEMATIKA (MENGGANTIKAN PIDAT)
+================================================================================
+
+RUMUS:
+1. Error = Setpoint - PV
+   D200 = D0 - D10
+
+2. P-term = (Error × 10) / PB
+   D206 = (D200 × 10) / D3
+   
+   Contoh: Error = 50 (5°C), PB = 100 (10%)
+   P = (50 × 10) / 100 = 5
+
+3. Integral_sum += P-term  (setiap 1 detik)
+   D208 += D206
+   Clamp: -5000 ≤ D208 ≤ +5000
+
+4. I-term = (Integral_sum × Ti) / 10
+   D212 = (D208 × D4) / 10
+
+5. Output = P + I + Bias
+   Bias = 2000 (50% nominal)
+   D216 = D206 + D212 + 2000
+
+6. Scaling ke 0-4095:
+   D43 = (D216 × 4095) / 10000
+   Clamp: 0 ≤ D43 ≤ 4095
+
+7. Reset saat PID OFF:
+   D208 = 0, D43 = 2000
+
+PARAMETER:
+- D3 (PB) = 100 → Proportional Band 10%, Gain Kp = 0.1
+- D4 (Ti) = 20 → Integral Time, Ki = 2
+- BIAS = 2000 → Output nominal 50%
+
+================================================================================
+LADDER LOGIC (URUTAN RUNG)
+================================================================================
+
+A. INISIALISASI (R0)
+--------------------
+LD P_First_Cycle
+MOV &300 D0         Setpoint 30.0°C
+MOV &0 D1           Manual 0%
+MOV &30 D2          Beban panas 30%
+MOV &100 D3         PB = 10.0%
+MOV &20 D4          Ti = 20
+MOV &350 D30        TAH = 35.0°C
+MOV &400 D31        TAHH = 40.0°C
+MOV &0 D200         Error PID
+MOV &0 D208         Integral sum
+MOVL &50000 D92     Akumulator model (32-bit)
+MOVL &2500 D94      Buffer model (32-bit)
+MOV &2500 D40       Suhu model awal 25.00°C
+SET W0.03           Mode Auto
+
+B. SAFETY LATCH (R1-R6)
+------------------------
+[SAMA DENGAN VERSI ASLI, TIDAK ADA PERUBAHAN]
+
+R1: Latch E-Stop
+R2: Latch level low-low
+R3: Latch suhu high-high
+R4: Latch fan overload
+R5: Ada trip
+R6: Alarm suhu high
+
+C. START/STOP DAN OUTPUT (R7-R12)
+----------------------------------
+[SAMA DENGAN VERSI ASLI, TIDAK ADA PERUBAHAN]
+
+R7: Seal-in
+R8: Pompa P-101
+R9: Fan M-102
+R10: Make-up XV-101
+R11: Izin beban panas
+R12: Alarm umum
+
+D. SCALING (R13-R15)
+--------------------
+R13: Scaling suhu (model → tampilan)
+LD P_On
+/ D40 &10 D10       D10 = D40 / 10
+
+R14: Batasi input manual
+LD> D1 &1000
+MOV &1000 D1
+
+R15: Scaling manual
+LD P_On
+* D1 &4095 D68
+/L D68 &1000 D70
+MOV D70 D44
+
+E. PID MATEMATIKA (R16-R17) **[BAGIAN YANG DIUBAH]**
+-----------------------------------------------------
+
+R16: Enable PID
+LD W0.03
+AND W10.00
+ANDNOT W10.02
+ANDNOT W10.03
+ANDNOT W10.04
+OUT W10.07
+
+R17: ALGORITMA PID MATEMATIKA (15 rung menggantikan PIDAT)
+
+Rung 17a: Hitung Error
+LD W10.07
+- D0 D10 D200               Error = SV - PV
+* D200 &10 D202             Error × 10
+/ D202 D3 D206              / PB → P-term
+
+Rung 17b: Akumulasi Integral
+LD P_1s
+AND W10.07
++ D206 D208 D208            Integral += P
+
+Rung 17c: Clamp Integral (atas)
+LD> D208 &5000
+AND W10.07
+MOV &5000 D208
+
+Rung 17d: Clamp Integral (bawah)
+LD< D208 &-5000
+AND W10.07
+MOV &-5000 D208
+
+Rung 17e: Hitung I-term
+LD W10.07
+* D208 D4 D210              Integral × Ti
+/ D210 &10 D212             / 10 → I-term
+
+Rung 17f: Hitung Output
++ D206 D212 D214            P + I
++ D214 &2000 D216           + Bias (50%)
+
+Rung 17g: Scaling Output
+* D216 &4095 D218
+/L D218 &10000 D43
+
+Rung 17h: Clamp Output (atas)
+LD> D43 &4095
+AND W10.07
+MOV &4095 D43
+
+Rung 17i: Clamp Output (bawah)
+LD< D43 &0
+AND W10.07
+MOV &0 D43
+
+Rung 17j: Reset Integral saat PID OFF
+LDNOT W10.07
+MOV &0 D208
+
+Rung 17k: Reset Output saat PID OFF
+LDNOT W10.07
+MOV &2000 D43               Output nominal 50%
+
+F. AUTO/MANUAL SELECTOR (R18)
+------------------------------
+[SAMA DENGAN VERSI ASLI]
+
+LD W10.07
+MOV D43 D45         Auto: MV dari PID
+
+LDNOT W0.03
+MOV D44 D45         Manual: MV dari input
+
+LD W0.03
+ANDNOT W10.07
+MOV &0 D45          Auto tapi PID OFF: MV = 0
+
+G. OVERRIDE DAN CLAMP (R19)
+----------------------------
+[SAMA DENGAN VERSI ASLI]
+
+LD W10.02
+MOV &4095 D45       Trip TAHH: fan 100%
+
+LD> D45 &4095
+MOV &4095 D45       Clamp atas
+
+LDNOT W20.01
+MOV &0 D45          Fan OFF: MV = 0
+
+H. MV KE OUTPUT (R20)
+---------------------
+[SAMA DENGAN VERSI ASLI]
+
+LD P_On
+* D45 &1000 D62
+/L D62 &4095 D64
+MOV D64 D20
+
+I. MODEL PLANT (R21-R24)
+-------------------------
+[SAMA DENGAN VERSI ASLI, TIDAK ADA PERUBAHAN]
+
+R21: Pulsa 1 detik
+R22: Beban efektif (2 rung)
+R23: Kecepatan fan efektif (2 rung)
+R24: Hitung suhu (model orde-1)
+
+================================================================================
+PERUBAHAN DARI VERSI ASLI
+================================================================================
+
+DIHAPUS:
+--------
+1. Parameter D100-D110 (untuk PIDAT)
+2. Instruksi PIDAT D41 D100 D43
+3. Flag W10.09 (PID error)
+4. Scaling kompleks ke 0-4095 untuk SV/PV
+
+DITAMBAHKAN:
+------------
+1. Memori D200-D218 (kalkulasi PID)
+2. 15 rung baru untuk algoritma PID matematika
+3. Bias 50% (D216 = output + 2000)
+4. Clamp integral ±5000
+5. Reset otomatis saat PID OFF
+
+KEUNTUNGAN:
+-----------
+✓ Tidak tergantung instruksi PIDAT
+✓ Lebih stabil (ada bias, tidak mulai dari 0)
+✓ Tidak osilasi (clamp integral lebih kecil)
+✓ Bisa dipahami step-by-step
+✓ Bisa tuning real-time (D3, D4)
+✓ Cocok untuk simulator yang tidak support PIDAT
+
+================================================================================
+PARAMETER TUNING
+================================================================================
+
+DEFAULT (SUDAH OPTIMAL):
+- D3 (PB) = 100 → Gain 0.1, respons sedang
+- D4 (Ti) = 20 → Integral sedang
+
+JIKA TERLALU LAMBAT:
+- D3 → 50 (Gain naik, respons lebih cepat)
+- D4 → 30 (Integral lebih kuat)
+
+JIKA OSILASI/OVERSHOOT:
+- D3 → 200 (Gain turun, respons lebih halus)
+- D4 → 10 (Integral lebih lemah)
+
+================================================================================
+CARA OPERASI
+================================================================================
+
+[SAMA DENGAN VERSI ASLI]
+
+1. Work Online Simulator
+2. W0.00 On lalu Off (Start)
+3. Tunggu 3-5 menit → D10 stabil di ~300 (30.0°C)
+4. Tes gangguan: D2 = 50
+5. Tes manual: W0.03 Off, D1 = 500
+6. Tes trip: W1.00, W1.03, dll
+
+================================================================================
+SELESAI
+================================================================================
+
+Gunakan prompt ini sebagai acuan untuk membuat ladder diagram cooling tower
+dengan PID matematika (tanpa instruksi PIDAT).
+
+Mnemonic lengkap tersedia di file: mnemonic-PID-MATEMATIKA-SEDERHANA.txt

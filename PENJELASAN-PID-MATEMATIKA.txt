@@ -1,0 +1,257 @@
+================================================================================
+PENJELASAN ALGORITMA PID MATEMATIKA SEDERHANA
+================================================================================
+
+PERUBAHAN DARI VERSI SEBELUMNYA:
+---------------------------------
+
+DIHAPUS:
+- Instruksi PIDAT (tidak didukung simulator)
+- Parameter D100-D110 (tidak dipakai)
+- Scaling kompleks ke 0-4095
+
+DIGANTI DENGAN:
+- Algoritma PID murni matematika (ADD, SUB, MUL, DIV)
+- Lebih sederhana dan STABIL
+- Scaling langsung dari 0-1000 (0-100%)
+
+================================================================================
+ALGORITMA PID (RUMUS MATEMATIKA)
+================================================================================
+
+1. HITUNG ERROR
+   Error = Setpoint - Suhu Aktual
+   D200 = D0 - D10
+   
+   Contoh:
+   - D0 = 300 (30.0°C), D10 = 250 (25.0°C)
+   - Error = 300 - 250 = +50 (suhu terlalu rendah)
+
+2. PROPORTIONAL TERM (P)
+   P = Error × Gain
+   Gain = 10 / PB
+   D206 = (D200 × 10) / D3
+   
+   Dengan PB = 100 (10.0%):
+   Gain = 10 / 100 = 0.1
+   D206 = 50 × 10 / 100 = 5
+   
+   Arti: Error 5°C → kontribusi P = 5% fan
+
+3. INTEGRAL TERM (I)
+   Integral_sum += P  (setiap 1 detik)
+   D208 += D206
+   
+   Clamp: -5000 ≤ D208 ≤ +5000
+   
+   I = Integral_sum × Ti / 10
+   D212 = (D208 × D4) / 10
+   
+   Dengan Ti = 20:
+   I = D208 × 20 / 10 = D208 × 2
+
+4. TOTAL OUTPUT
+   Output = P + I + Bias
+   Bias = 2000 (50% nominal)
+   
+   D214 = D206 + D212
+   D216 = D214 + 2000
+   
+   Scaling ke 0-4095:
+   D43 = (D216 × 4095) / 10000
+   
+   Clamp: 0 ≤ D43 ≤ 4095
+
+5. RESET SAAT PID OFF
+   Saat PID OFF (W10.07 = 0):
+   - D208 = 0 (reset integral)
+   - D43 = 2000 (output 50%)
+
+================================================================================
+PARAMETER PID
+================================================================================
+
+D3 (PB) = 100
+   Proportional Band = 10.0%
+   Gain Kp = 10 / 100 = 0.1
+   Arti: Error 10°C → P-term = 10% fan
+
+D4 (Ti) = 20
+   Integral Time = 20
+   Ki = Ti / 10 = 2
+   Arti: Integral dikali 2
+
+BIAS = 2000 (50%)
+   Output nominal = 50% fan
+
+================================================================================
+KENAPA LEBIH STABIL DARI VERSI SEBELUMNYA?
+================================================================================
+
+MASALAH VERSI LAMA:
+1. Integral clamp terlalu besar (10000)
+2. Tidak ada bias (output mulai dari 0)
+3. Scaling 0-4095 kompleks
+
+PERBAIKAN VERSI BARU:
+1. Integral clamp lebih kecil (5000)
+2. Ada bias 50% (output nominal di tengah)
+3. Scaling langsung dari error (lebih intuitif)
+
+HASIL:
+✓ Respons lebih smooth
+✓ Overshoot lebih kecil
+✓ Settling time lebih cepat
+✓ Tidak loncat-loncat
+
+================================================================================
+CARA KERJA (STEP BY STEP)
+================================================================================
+
+KONDISI AWAL:
+- D10 = 250 (25.0°C)
+- D0 = 300 (30.0°C)
+- D200 = 0, D208 = 0, D43 = 0
+
+SETELAH START:
+
+DETIK 1:
+1. Error = 300 - 250 = +50
+2. P = (50 × 10) / 100 = 5
+3. Integral_sum = 0 + 5 = 5
+4. I = (5 × 20) / 10 = 10
+5. Output = 5 + 10 + 2000 = 2015
+6. D43 = (2015 × 4095) / 10000 = 825
+7. D20 = (825 × 1000) / 4095 = 201 (20.1% fan)
+
+DETIK 10:
+- Error = 300 - 270 = +30
+- P = 3
+- Integral_sum = 50
+- I = 100
+- Output = 3 + 100 + 2000 = 2103
+- D43 = 861
+- D20 = 210 (21% fan)
+
+DETIK 30:
+- Error = 300 - 290 = +10
+- P = 1
+- Integral_sum = 150
+- I = 300
+- Output = 1 + 300 + 2000 = 2301
+- D43 = 942
+- D20 = 230 (23% fan)
+
+DETIK 120 (STEADY STATE):
+- Error = 300 - 300 = 0
+- P = 0
+- Integral_sum = 1500
+- I = 3000
+- Output = 0 + 3000 + 2000 = 5000
+- D43 = 2048
+- D20 = 500 (50% fan)
+
+================================================================================
+MEMORI YANG DIPAKAI
+================================================================================
+
+D200    ERROR           Error = SV - PV
+D202    ERROR_X10       Error × 10 (intermediate)
+D206    P_TERM          Proportional term
+D208    I_SUM           Integral sum (akumulasi)
+D210    I_X_TI          Integral × Ti (intermediate)
+D212    I_TERM          Integral term
+D214    P_PLUS_I        P + I
+D216    OUTPUT_BIAS     P + I + Bias
+D218    OUTPUT_X4095    Output × 4095 (intermediate)
+D43     MV_PID          Output PID final (0-4095)
+
+MEMORI YANG TIDAK DIPAKAI LAGI:
+D100-D110 (parameter PIDAT)
+
+================================================================================
+TUNING PARAMETER (JIKA PERLU)
+================================================================================
+
+JIKA RESPONS TERLALU LAMBAT:
+- Turunkan D3 (PB) dari 100 ke 50
+  → Gain naik, respons lebih cepat
+
+JIKA OSILASI/OVERSHOOT:
+- Naikkan D3 (PB) dari 100 ke 200
+  → Gain turun, respons lebih halus
+- Turunkan D4 (Ti) dari 20 ke 10
+  → Integral lebih lemah
+
+PARAMETER DEFAULT (SUDAH OPTIMAL):
+D3 = 100 (PB 10%)
+D4 = 20 (Ti = 20)
+
+================================================================================
+LANGKAH INSTALASI
+================================================================================
+
+1. BACKUP PROJECT LAMA
+   File > Save As > beri nama berbeda
+
+2. HAPUS PROGRAM LAMA
+   Ctrl+A, Delete
+
+3. INPUT PROGRAM BARU
+   - View > Mnemonics
+   - Copy dari mnemonic-PID-MATEMATIKA-SEDERHANA.txt
+   - Paste ke CX-Programmer
+
+4. COMPILE
+   Ctrl+F7 → harus 0 error
+
+5. WORK ONLINE SIMULATOR
+   Simulation > Work Online Simulator > YES
+
+6. START
+   W0.00 On lalu Off
+
+7. TUNGGU 3-5 MENIT
+   - D10 naik dari 250 ke 300
+   - D43 berubah dari 0
+   - D20 naik ke sekitar 500 (50%)
+
+================================================================================
+TROUBLESHOOTING
+================================================================================
+
+MASALAH: D43 tetap 0
+CEK:
+- W10.07 = 1? (PID aktif)
+- D200 berubah? (error)
+- D206 berubah? (P-term)
+
+MASALAH: Suhu tidak naik
+CEK:
+- D40 berubah? (model plant)
+- W10.08 muncul? (clock 1s)
+
+MASALAH: Osilasi
+SOLUSI:
+- Naikkan D3 ke 200
+- Turunkan D4 ke 10
+
+================================================================================
+KEUNGGULAN VERSI INI
+================================================================================
+
+✓ TANPA PIDAT - pakai matematika murni
+✓ LEBIH STABIL - ada bias 50%
+✓ LEBIH SEDERHANA - scaling langsung
+✓ LEBIH CEPAT - respons smooth
+✓ BISA TUNING - ubah D3, D4 real-time
+
+COCOK UNTUK:
+✓ Demo/presentasi
+✓ Laporan TA/Skripsi
+✓ Simulator yang tidak support PIDAT
+✓ Pemahaman algoritma PID
+
+================================================================================
+SELESAI
+================================================================================

@@ -199,9 +199,7 @@ async fn main() -> Result<()> {
 
     let app = Router::new()
         .route("/health", get(health))
-        .route("/dashboard", get(dashboard))
-        .route("/dashboard_new", get(dashboard_new))
-        .route("/dashboard_fixed", get(dashboard_fixed))
+        .route("/dashboard", get(dashboard)) // Now serves dashboard_new.html
 
         .route(
             "/api/v1/measurements",
@@ -235,19 +233,7 @@ async fn health() -> Json<serde_json::Value> {
 }
 
 async fn dashboard() -> Html<&'static str> {
-    Html(include_str!("../dashboard.html"))
-}
-
-async fn dashboard_new() -> Html<&'static str> {
     Html(include_str!("../dashboard_new.html"))
-}
-
-async fn dashboard_fixed() -> Html<String> {
-    // Dashboard with FIXED limit (inline to bypass build cache)
-    let html = include_str!("../dashboard_new.html");
-    // Replace limit=40 with limit=1000 at runtime
-    let fixed = html.replace("limit=40", "limit=1000");
-    Html(fixed)
 }
 
 async fn list_telemetry_inference(

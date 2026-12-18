@@ -1,0 +1,346 @@
+==============================================================================
+ STATUS IMPLEMENTASI IOT5 P2 - STEP 3 COMPLETE (50%)
+==============================================================================
+Project: E-Nose IoT5 Platform P2 Gas Drift Classification
+Date: 2026-12-15
+Status: Step 3 of 6 COMPLETED ✅
+
+PROGRESS: 50% (3/6 Steps)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ Step 1: Database Schema Migration (10 tables + 3 views) - DONE
+✅ Step 2: Backend MQTT Handler Update (IoT5 topics + validation) - DONE
+✅ Step 3: API Endpoints Update (7 new endpoints) - DONE
+⏳ Step 4: Dashboard Update (connect to new endpoints, display mode/synthetic)
+⏳ Step 5: ESP32 Firmware IoT5 Format (full P2 payload format)
+⏳ Step 6: Statistik & PDF Automation (jalankan.sh script)
+
+==============================================================================
+STEP 3 DETAILS: API ENDPOINTS UPDATE
+==============================================================================
+
+A. NEW API RESPONSE STRUCTS ADDED
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ TelemetryInferenceRow (20 fields)
+   - Matches telemetry_inference table schema
+   - Includes: device_id, msg_id, ts, fw_version, mode, synthetic
+   - skor as JSON string array, label, label_idx
+   - Full P2 inference metadata
+
+✅ TelemetryRawRow (11 fields)
+   - Matches telemetry_raw table schema
+   - Includes: raw_values as JSON string array
+   - sample_rate_hz, sample_count
+
+✅ TelemetryHealthRow (14 fields)
+   - Matches telemetry_health table schema
+   - Device metrics: free_heap_bytes, wifi_rssi_dbm, battery_voltage_mv
+   - cpu_temp_celsius, error_count, warn_count
+
+✅ AlarmRow (11 fields)
+   - Matches events_alarm table schema
+   - alarm_type, severity, message, metadata (JSON)
+
+✅ DeviceRow (6 fields)
+   - Matches devices table schema
+   - device_id, fw_version, last_seen, is_online
+   - created_at, updated_at
+
+✅ DeadLetterRow (6 fields)
+   - Matches dead_letter table schema
+   - topic, payload, reason, error_detail
+
+B. NEW API ENDPOINTS IMPLEMENTED (7 Endpoints)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ GET /api/v1/telemetry/inference
+   Query Params:
+     - device_id (optional) - filter by device
+     - mode (optional) - filter by mode (replay/live)
+     - synthetic (optional) - filter by synthetic flag (true/false)
+     - label (optional) - filter by gas class label
+     - limit (optional, default=100) - pagination limit
+     - offset (optional, default=0) - pagination offset
+   Response: Array of TelemetryInferenceRow
+   Use Case: Dashboard D2 drift chart, D3 score distribution, D6 latest inference
+
+✅ GET /api/v1/telemetry/raw
+   Query Params:
+     - device_id (optional) - filter by device
+     - limit (optional, default=100)
+     - offset (optional, default=0)
+   Response: Array of TelemetryRawRow
+   Use Case: Raw sensor data analysis, debugging
+
+✅ GET /api/v1/telemetry/health
+   Query Params:
+     - device_id (optional) - filter by device
+     - limit (optional, default=100)
+     - offset (optional, default=0)
+   Response: Array of TelemetryHealthRow
+   Use Case: Device health monitoring, debugging
+
+✅ GET /api/v1/events/alarms
+   Query Params:
+     - device_id (optional) - filter by device
+     - severity (optional) - filter by severity (critical/warning/info)
+     - alarm_type (optional) - filter by alarm type
+     - limit (optional, default=100)
+     - offset (optional, default=0)
+   Response: Array of AlarmRow
+   Use Case: Alarm panel, alert history
+
+✅ GET /api/v1/devices
+   Query Params: None
+   Response: Array of DeviceRow (all devices, sorted by last_seen DESC)
+   Use Case: Dashboard D1 device status panel
+
+✅ GET /api/v1/devices/{device_id}
+   Path Params:
+     - device_id (required) - specific device ID
+   Response: Single DeviceRow
+   Error: 404 Not Found if device doesn't exist
+   Use Case: Device detail view
+
+✅ GET /api/v1/dead_letter
+   Query Params:
+     - reason (optional) - filter by rejection reason
+     - limit (optional, default=100)
+     - offset (optional, default=0)
+   Response: Array of DeadLetterRow
+   Use Case: Dashboard D5 ingestion metrics (real rejected count), debugging
+
+C. EXISTING ENDPOINTS (No Change)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ GET /health - Health check
+✅ GET /dashboard - Legacy dashboard
+✅ GET /dashboard_new - New dashboard (Tasks 1-4 implemented)
+✅ GET /api/v1/measurements - List legacy measurements
+✅ POST /api/v1/measurements - Create legacy measurement
+✅ DELETE /api/v1/measurements/{id} - Delete legacy measurement
+✅ GET /api/v1/analytics/summary - Analytics summary (uses old measurements table)
+✅ GET /api/v1/reports/analytics.pdf - PDF report (uses old measurements table)
+✅ POST /api/v1/firmware/upload - OTA firmware upload
+✅ GET /api/v1/firmware/{version} - OTA firmware download
+
+Total API Endpoints: 18 (11 existing + 7 new)
+
+D. DYNAMIC QUERY BUILDING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ Conditional WHERE clauses based on query parameters
+✅ PostgreSQL parameterized queries ($1, $2, ...)
+✅ Bind values dynamically added to query
+✅ Prevents SQL injection attacks
+
+Example (list_telemetry_inference):
+  - Start with base query: "SELECT * FROM telemetry_inference WHERE 1=1"
+  - Add filters conditionally: " AND device_id = $1", " AND mode = $2", etc.
+  - Add ORDER BY: " ORDER BY received_at DESC"
+  - Add pagination: " LIMIT $N OFFSET $M"
+  - Bind all values in order
+
+E. ERROR HANDLING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ ApiError::NotFound (404) - Device not found in GET /api/v1/devices/{device_id}
+✅ ApiError::BadRequest (400) - Invalid query parameters
+✅ ApiError::Internal (500) - Database errors, JSON errors
+✅ Proper HTTP status codes and JSON error responses
+
+F. FILES MODIFIED
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ src/main.rs
+   - Added 6 new response structs (lines 108-194)
+   - Added 7 new API route registrations (lines 243-249)
+   - Added 7 new handler functions (lines 1370-1575)
+     - list_telemetry_inference() - 42 lines
+     - list_telemetry_raw() - 25 lines
+     - list_telemetry_health() - 25 lines
+     - list_alarms() - 42 lines
+     - list_devices() - 10 lines
+     - get_device() - 15 lines
+     - list_dead_letter() - 25 lines
+
+Lines of Code Added (Step 3): ~350 lines
+  - Structs: ~90 lines
+  - Handlers: ~200 lines
+  - Routes: ~10 lines
+  - Helpers: ~50 lines
+
+G. COMPILATION & TESTING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ cargo build --release - SUCCESS (30.14s)
+✅ Warnings only (5 warnings - same as Step 2, non-blocking)
+✅ Server starts successfully on localhost:8080
+✅ MQTT subscriptions succeed (8 topics)
+✅ Database connection established
+✅ All 18 API endpoints registered
+
+Warnings (non-blocking):
+  - Unused variable `download_url` (line 1827)
+  - Unused field `ts` in P2StateOnline (line 103)
+  - Unused functions `draw_rule`, `section_title` (PDF helpers)
+  - Unused ValidationError variants (MissingRequiredField, InvalidFormat)
+
+H. ROUTER STRUCTURE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Axum Router with State:
+  ✅ AppState { pool: AnyPool } - shared database connection pool
+  ✅ Arc<AppState> - thread-safe reference counting
+  ✅ CorsLayer::permissive() - CORS enabled
+  ✅ TraceLayer::new_for_http() - HTTP request logging
+
+Middleware Stack:
+  1. CORS Layer (allow all origins)
+  2. Trace Layer (request/response logging)
+  3. Route handlers
+
+==============================================================================
+NEXT STEP: STEP 4 - DASHBOARD UPDATE
+==============================================================================
+
+A. DASHBOARD CHANGES NEEDED
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⏳ Update D1 Device Status Panel
+   - Replace mock data with GET /api/v1/devices
+   - Display 6 devices: g01-b01 through g01-b06
+   - Show: device_id, fw_version, last_seen, is_online
+
+⏳ Update D2 Drift Chart
+   - Use GET /api/v1/telemetry/inference
+   - Filter by mode=replay
+   - Plot drift patterns for 6 gas classes
+
+⏳ Update D3 Score Distribution
+   - Use GET /api/v1/telemetry/inference
+   - Parse skor JSON array
+   - Show confidence distribution
+
+⏳ Update D4 Mode Indicators
+   - Display mode (replay/live) badge
+   - Display synthetic (true/false) badge
+   - Use data from telemetry_inference
+
+⏳ Update D5 Ingestion Metrics
+   - RECEIVED: COUNT(*) FROM telemetry_inference
+   - REJECTED: COUNT(*) FROM dead_letter
+   - DUPLICATES: TBD (need duplicate detection logic)
+   - REJECT_RATE: (REJECTED / (RECEIVED + REJECTED)) * 100%
+
+⏳ Update D6 Latest Inference
+   - Use GET /api/v1/telemetry/inference?limit=10
+   - Display latest 10 inferences with mode/synthetic indicators
+
+B. JAVASCRIPT CHANGES NEEDED
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⏳ Add fetch() calls to new endpoints
+⏳ Parse skor JSON arrays
+⏳ Update Chart.js configurations
+⏳ Add real-time WebSocket (optional for live updates)
+⏳ Add mode/synthetic badges with Tailwind CSS
+
+==============================================================================
+COMPLIANCE CHECKLIST (from "DAFTAR KEBUTUHAN PLATFORM KELAS 5C")
+==============================================================================
+✅ P.07 - Payloads MQTT sesuai IoT5 (implemented in Step 2)
+✅ P.08 - 7 topik MQTT (implemented in Step 2)
+✅ P.09 - Skema validasi payload (implemented in Step 2)
+✅ P.10 - 5 jenis penolakan (implemented in Step 2)
+✅ P.11 - Dead-letter queue (implemented in Step 2)
+✅ P.12 - REST API (implemented in Step 3)
+⏳ D1 - Panel status 6 device (Step 4)
+⏳ D2 - Drift chart 6 gas (Step 4)
+⏳ D3 - Score distribution (Step 4)
+⏳ D4 - Mode indicators (Step 4)
+⏳ D5 - Ingestion metrics (Step 4 - real values)
+⏳ D6 - Latest inference (Step 4)
+
+==============================================================================
+CURRENT SYSTEM METRICS
+==============================================================================
+Database Tables: 11 (10 IoT5 + 1 legacy measurements)
+Database Views: 3 (v_device_status, v_ingestion_health, v_ota_campaigns_summary)
+MQTT Topics Subscribed: 8 (7 IoT5 + 1 legacy)
+Message Handlers: 6 (5 IoT5 + 1 legacy)
+Validation Rules: 5 rejection reasons
+API Endpoints (total): 18 (11 existing + 7 new IoT5)
+API Endpoints (new): 7
+
+Lines of Code Added (Steps 1-3):
+  - Step 1 (SQL): ~562 lines
+  - Step 2 (MQTT): ~1,200 lines
+  - Step 3 (API): ~350 lines
+  - Total: ~2,112 lines
+
+Build Time: 30.14s (release mode)
+Server Start Time: <1s
+Database Connection Pool: 5 connections max
+
+==============================================================================
+DEPLOYMENT READINESS
+==============================================================================
+Local Testing: ✅ PASSED (server starts, endpoints registered)
+Docker Build: ⏳ NEXT (will build after Step 4 dashboard update)
+Azure Deploy: ⏳ PENDING (will deploy after Step 4)
+
+Deployment Steps (after Step 4):
+  1. cargo build --release
+  2. docker build -t enosedashboard2024.azurecr.io/enose-backend:latest .
+  3. docker push enosedashboard2024.azurecr.io/enose-backend:latest
+  4. az webapp restart --name enose-dashboard-app --resource-group enose-dashboard-rg
+
+==============================================================================
+API DOCUMENTATION (Auto-Generated)
+==============================================================================
+
+## GET /api/v1/telemetry/inference
+**Description**: List telemetry inference records with filtering
+**Query Params**:
+  - device_id: string (optional)
+  - mode: string (optional) - "replay" or "live"
+  - synthetic: boolean (optional)
+  - label: string (optional) - gas class name
+  - limit: integer (optional, default=100)
+  - offset: integer (optional, default=0)
+**Response**: 200 OK - Array of TelemetryInferenceRow
+**Example**:
+  GET /api/v1/telemetry/inference?device_id=g01-b01&mode=replay&limit=50
+
+## GET /api/v1/telemetry/raw
+**Description**: List raw sensor telemetry
+**Query Params**: device_id, limit, offset
+**Response**: 200 OK - Array of TelemetryRawRow
+
+## GET /api/v1/telemetry/health
+**Description**: List device health telemetry
+**Query Params**: device_id, limit, offset
+**Response**: 200 OK - Array of TelemetryHealthRow
+
+## GET /api/v1/events/alarms
+**Description**: List alarm events with filtering
+**Query Params**: device_id, severity, alarm_type, limit, offset
+**Response**: 200 OK - Array of AlarmRow
+**Example**:
+  GET /api/v1/events/alarms?severity=critical&device_id=g01-b01
+
+## GET /api/v1/devices
+**Description**: List all registered devices
+**Response**: 200 OK - Array of DeviceRow (sorted by last_seen DESC)
+
+## GET /api/v1/devices/{device_id}
+**Description**: Get single device details
+**Path Params**: device_id (required)
+**Response**: 200 OK - DeviceRow | 404 Not Found
+**Example**:
+  GET /api/v1/devices/g01-b01
+
+## GET /api/v1/dead_letter
+**Description**: List rejected messages (dead letter queue)
+**Query Params**: reason, limit, offset
+**Response**: 200 OK - Array of DeadLetterRow
+**Example**:
+  GET /api/v1/dead_letter?reason=SCHEMA_VERSION_MISMATCH&limit=20
+
+==============================================================================
+END OF STEP 3 STATUS
+==============================================================================
+Next: Implement Step 4 - Dashboard Update (connect to new endpoints)
+Estimated Time: 2-3 hours
+Expected Completion: Steps 1-4 combined = 66.7% progress

@@ -1,0 +1,344 @@
+================================================================================
+  STATUS IMPLEMENTASI IoT5 Platform P2 - FULL COMPLIANCE
+================================================================================
+
+Tanggal: 2026-12-16
+Target: Sesuaikan 100% dengan "DAFTAR KEBUTUHAN PLATFORM KELAS 5C"
+
+================================================================================
+✅ COMPLETED (Step 1 of 6)
+================================================================================
+
+## STEP 1: DATABASE SCHEMA MIGRATION ✅ DONE
+
+File: migrations/001_iot5_p2_schema.sql
+
+**Tables Created (10):**
+1. ✅ devices - metadata perangkat & status koneksi
+2. ✅ telemetry_inference - DATA UTAMA P2 (6 gas classification)
+3. ✅ telemetry_raw - sensor mentah (ADC, resistansi)
+4. ✅ telemetry_health - health metrics
+5. ✅ events_alarm - alarm dari perangkat (WAJIB!)
+6. ✅ dead_letter - pesan ditolak (WAJIB!)
+7. ✅ ota_registry - metadata firmware
+8. ✅ ota_campaigns - kampanye OTA per device
+9. ✅ ota_state_history - riwayat 10 state OTA
+10. ✅ measurements - legacy table (kept for compatibility)
+
+**Views Created (3):**
+1. ✅ v_device_status - latest device status summary
+2. ✅ v_ingestion_health - metrics penerimaan data
+3. ✅ v_ota_campaigns_summary - summary kampanye OTA
+
+**Migration Features:**
+✅ UNIQUE constraints untuk deduplikasi QoS 1
+✅ Indexes untuk performa query (device_id, ts_server, mode, synthetic)
+✅ Check constraints untuk validasi data
+✅ Migrasi data dari measurements lama ke telemetry_inference
+✅ Foreign keys untuk referential integrity
+
+================================================================================
+⏸️ IN PROGRESS (Step 2-6)
+================================================================================
+
+## STEP 2: BACKEND MQTT HANDLER UPDATE
+
+Target: Subscribe ke topic iot5/{tenant}/+/telemetry/#
+        Parse IoT5 P2 payload format
+        Validate schema_version = "1.0"
+        Save rejected messages ke dead_letter
+
+File to update: src/main.rs
+
+Tasks:
+[ ] Update MQTT subscription pattern
+[ ] Add IoT5 payload structs (P2Telemetry, P2Health, P2Alarm, P2State)
+[ ] Add schema validation
+[ ] Add dead_letter insertion
+[ ] Handle mode (live/replay) and synthetic flag
+[ ] Extract fw_version from telemetry
+[ ] Update devices table on state/online messages
+
+Estimasi: 2-3 jam
+
+---
+
+## STEP 3: BACKEND API ENDPOINTS UPDATE
+
+Target: Adapt all endpoints to use new tables
+        Add endpoints for dead_letter, alarms, OTA
+
+File to update: src/main.rs
+
+New Endpoints Needed:
+[ ] GET /api/v1/telemetry/inference (replace measurements endpoint)
+[ ] GET /api/v1/devices (use devices table)
+[ ] GET /api/v1/alarms (use events_alarm table)
+[ ] GET /api/v1/dead-letter (monitor rejected messages)
+[ ] GET /api/v1/ota/campaigns (list campaigns)
+[ ] POST /api/v1/ota/upload (upload firmware)
+[ ] POST /api/v1/ota/campaign (start campaign)
+[ ] GET /api/v1/ota/status/:device_id (check OTA progress)
+
+Updated Endpoints:
+[ ] GET /api/v1/analytics/summary (use telemetry_inference + views)
+[ ] Dashboard endpoints filter by synthetic=false
+
+Estimasi: 3-4 jam
+
+---
+
+## STEP 4: DASHBOARD UPDATE
+
+Target: Connect dashboard to new endpoints
+        Display real data (not mock)
+        Support filter mode/synthetic
+
+File to update: dashboard_new.html
+
+Tasks:
+[ ] Update D1 to use /api/v1/devices endpoint
+[ ] Update D2 to use fw_version from telemetry
+[ ] Update D3 to filter mode and synthetic
+[ ] Update D4 to use /api/v1/ota/campaigns
+[ ] Update D5 to use v_ingestion_health view + dead_letter count
+[ ] Update D6 to use /api/v1/alarms endpoint
+[ ] Add mode/synthetic indicators to D3 chart
+[ ] Add rejected messages panel (from dead_letter)
+
+Estimasi: 1-2 jam
+
+---
+
+## STEP 5: ESP32 FIRMWARE UPDATE
+
+Target: Send IoT5 P2 format payload
+        Support iot5/{tenant}/{device_id}/telemetry/inference topic
+        Add mode, synthetic, ts_sync fields
+
+Files to update:
+- firmware/src/mqtt_session.rs
+- core/src/measurement.rs
+
+New Payload Format:
+{
+  "schema_version": "1.0",
+  "device_id": "g01-b01",
+  "msg_id": "g01-b01-000000001",
+  "ts": "2027-01-15T08:30:00Z",
+  "ts_sync": true,
+  "uptime_ms": 14520,
+  "fw_version": "1.0.0",
+  "mode": "replay",
+  "synthetic": false,
+  "model_id": "P2-v1",
+  "model_sha256": "a3f9...",
+  "tugas": "klasifikasi",
+  "label": "etanol",
+  "label_idx": 0,
+  "skor": [0.89, 0.04, 0.02, 0.03, 0.01, 0.01],
+  "nilai": null,
+  "nilai_satuan": null,
+  "latensi_inferensi_us": 420,
+  "sumber_cuplikan": "D2:batch08:baris00000"
+}
+
+Tasks:
+[ ] Add P2Payload struct
+[ ] Generate msg_id (device_id + counter)
+[ ] Add mode field (live/replay)
+[ ] Add synthetic flag
+[ ] Add ts_sync (check if NTP synced)
+[ ] Add uptime_ms
+[ ] Add model metadata
+[ ] Update MQTT topic to iot5/{tenant}/{device_id}/telemetry/inference
+
+Estimasi: 2 jam
+
+---
+
+## STEP 6: STATISTIK & LAPORAN PDF AUTOMATION
+
+Target: Script ./jalankan.sh untuk generate laporan otomatis
+        6 kelompok statistik sesuai spec
+        Gnuplot charts
+        LaTeX PDF generation
+
+Files to create:
+- scripts/jalankan.sh
+- scripts/queries/*.sql (6 kelompok statistik)
+- scripts/generate_latex.py
+- scripts/plot_charts.gp
+- dok/laporan.tex
+
+Tasks:
+[ ] SQL queries untuk 6 kelompok statistik:
+    1. Kesehatan ingestion (diterima, ditolak, duplikat)
+    2. Ketersediaan perangkat (uptime, downtime)
+    3. Sebaran hasil inferensi (frekuensi 6 gas per device)
+    4. Kelatenan (ts_server - ts_device untuk ts_sync=true)
+    5. Kampanye OTA (berhasil, gagal, durasi per state)
+    6. Uji hipotesis antarperangkat (H0, H1, p-value)
+
+[ ] Gnuplot scripts untuk visualisasi:
+    - Timeseries chart 6 gas
+    - Heatmap device availability
+    - CDF latency
+    - OTA success rate bar chart
+
+[ ] LaTeX template dengan:
+    - Anti-injection (escape special chars)
+    - \newcommand untuk values dari stat.json
+    - SHA-256 checksum di footer
+
+[ ] Shell script ./jalankan.sh:
+    - Input: start_date, end_date
+    - Filter: WHERE synthetic = false
+    - Output: hasil/laporan_YYYYMMDD.pdf + SHA-256
+
+Estimasi: 4-5 jam
+
+================================================================================
+📊 PROGRESS SUMMARY
+================================================================================
+
+Total: 1 of 6 steps completed (16.7%)
+
+✅ Step 1: Database Migration (DONE)
+⏸️ Step 2: MQTT Handler (TODO)
+⏸️ Step 3: API Endpoints (TODO)
+⏸️ Step 4: Dashboard Update (TODO)
+⏸️ Step 5: ESP32 Firmware (TODO)
+⏸️ Step 6: Statistik & PDF (TODO)
+
+Estimasi Total Remaining: 12-16 jam
+
+================================================================================
+🔧 NEXT ACTIONS (Prioritized)
+================================================================================
+
+PRIORITAS 1 (Demo Ready - 3-4 jam):
+1. Update MQTT handler (Step 2) - 2 jam
+2. Update API endpoints (Step 3 partial) - 1 jam
+3. Update dashboard (Step 4 partial) - 1 jam
+Result: Dashboard D1-D6 fully functional dengan real data
+
+PRIORITAS 2 (Full Compliance - 6-7 jam):
+4. Update ESP32 firmware (Step 5) - 2 jam
+5. Complete API endpoints (Step 3 full) - 2 jam
+6. Complete dashboard (Step 4 full) - 1 jam
+7. OTA full implementation - 2 jam
+Result: 100% sesuai spec D1-D6
+
+PRIORITAS 3 (Laporan - 4-5 jam):
+8. Statistik automation (Step 6) - 5 jam
+Result: PDF report generation otomatis
+
+================================================================================
+📁 FILES CREATED SO FAR
+================================================================================
+
+✅ migrations/001_iot5_p2_schema.sql (562 lines)
+✅ run_migration.py (migration runner)
+✅ STATUS-IMPLEMENTASI-IOT5-P2.txt (this file)
+
+Backup Files:
+✅ dashboard_new.html.backup (original dashboard before Task 1-4)
+
+================================================================================
+🎯 QUICK WIN UNTUK DEMO
+================================================================================
+
+Jika deadline urgent, lakukan Step 2-4 (Prioritas 1) dulu:
+
+1. Update src/main.rs MQTT handler minimal:
+   - Subscribe iot5/+/+/telemetry/inference
+   - Parse P2 payload
+   - Insert ke telemetry_inference
+   - Reject validation error ke dead_letter
+
+2. Update API endpoints minimal:
+   - GET /api/v1/telemetry/inference (replace measurements)
+   - Use views untuk dashboard
+
+3. Update dashboard.js:
+   - Fetch dari endpoint baru
+   - Gunakan field baru (mode, synthetic, fw_version)
+
+Ini cukup untuk DEMO yang functional, belum 100% compliance.
+
+Full compliance (Step 5-6) bisa dikerjakan setelah demo.
+
+================================================================================
+🚨 BREAKING CHANGES WARNING
+================================================================================
+
+⚠️ MQTT Topic Changed:
+   Old: enose/{device_id}/measurement
+   New: iot5/{tenant}/{device_id}/telemetry/inference
+
+⚠️ Payload Format Changed:
+   Old: Simple JSON {sample_id, score, predicted_class, ...}
+   New: IoT5 P2 format {schema_version, msg_id, mode, synthetic, label, skor, ...}
+
+⚠️ Database Table Changed:
+   Old: measurements
+   New: telemetry_inference (dengan fields tambahan)
+
+⚠️ ESP32 firmware perlu rebuild dan flash ulang!
+
+================================================================================
+✅ WHAT'S WORKING NOW (After Step 1)
+================================================================================
+
+✅ Database schema 100% compliant dengan spec
+✅ Old data migrated ke telemetry_inference
+✅ Views untuk backward compatibility
+✅ Dashboard masih jalan (pakai legacy endpoints)
+✅ ESP32 masih jalan (pakai legacy topic)
+
+TAPI:
+❌ Dashboard belum pakai table baru (masih query measurements)
+❌ Backend belum subscribe iot5 topics
+❌ ESP32 belum kirim IoT5 format
+❌ Validation & dead_letter belum aktif
+❌ OTA tracking belum aktif
+
+================================================================================
+📞 CONTACTS & RESOURCES
+================================================================================
+
+Database: Supabase PostgreSQL
+  - Host: aws-0-ap-northeast-2.pooler.supabase.com:5432
+  - Tables: 10 (devices, telemetry_inference, telemetry_raw, telemetry_health,
+            events_alarm, dead_letter, ota_registry, ota_campaigns, 
+            ota_state_history, measurements)
+  - Views: 3 (v_device_status, v_ingestion_health, v_ota_campaigns_summary)
+
+Backend: Rust + Axum
+  - Location: C:\Users\User\group-a2-c12-iot\enose-backend-12c\
+  - Main: src/main.rs
+  - Deploy: Azure Container Registry + Azure Web App
+
+Dashboard: HTML + JavaScript
+  - Location: dashboard_new.html
+  - Deploy: Included in Docker image
+
+ESP32 Firmware: Rust no_std
+  - Location: C:\Users\User\Downloads\enose-esp32\
+  - Current: Legacy format (enose topic)
+  - Target: IoT5 P2 format (iot5 topic)
+
+P2 Training Project:
+  - Location: C:\Users\User\group-a2-c12-iot\enose-esp32s3-p2\
+  - Status: M2 completed (baseline model trained)
+  - Next: M3-M4 (main model + quantization)
+
+================================================================================
+END OF STATUS REPORT
+================================================================================
+
+REKOMENDASI: Prioritas 1 dulu (3-4 jam) untuk demo functional.
+             Prioritas 2-3 nanti untuk full compliance (10-12 jam lagi).
+
+Good luck! 🚀

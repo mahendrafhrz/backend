@@ -1,0 +1,433 @@
+================================================================================
+  INTEGRATION GUIDE: ESP32-S3 (Kelas Lain) → Dashboard E-Nose IoT 5C
+================================================================================
+
+Versi: 1.0
+Tanggal: 2026-12-15
+Owner: Group A2-C12
+Dashboard URL: https://enose-dashboard-app.azurewebsites.net/dashboard_new
+
+================================================================================
+📡 MQTT BROKER CONFIGURATION
+================================================================================
+
+Broker Details:
+  Host: broker.hivemq.com
+  Port: 1883
+  Protocol: MQTT (plain, non-TLS)
+  Authentication: NONE (public broker)
+  
+  Username: (tidak diperlukan)
+  Password: (tidak diperlukan)
+
+Quality of Service (QoS):
+  - Telemetry/Inference: QoS 1 (at least once)
+  - Raw sensor data: QoS 0 (at most once)
+  - Device status (LWT): QoS 1 + Retained
+
+
+================================================================================
+✅ FORMAT DATA YANG BISA DITERIMA DASHBOARD SAAT INI
+================================================================================
+
+MQTT Topic Pattern:
+  enose/{device_id}/measurement
+
+  Contoh:
+    - enose/ESP32-001/measurement       ✅ WORKS
+    - enose/g01-b01/measurement         ✅ WORKS
+    - enose/ESP32-P2-001/measurement    ✅ WORKS
+
+--------------------------------------------------------------------------------
+JSON Payload Format (Legacy - Compatible)
+--------------------------------------------------------------------------------
+
+{
+  "sample_id": 0,
+  "score": 89.0,
+  "accuracy": 89.0,
+  "predicted_class": "Etanol",
+  "confidence": 0.89,
+  "grade": "high_grade",
+  "source": "mqtt_p2",
+  "device_id": "g01-b01",
+  "features": [0.89, 0.04, 0.02, 0.03, 0.01, 0.01],
+  "captured_at": "2026-12-15T18:00:00Z"
+}
+
+Field Descriptions:
+  - sample_id      : INTEGER (0 untuk P2, tidak dipakai tapi WAJIB ada)
+  - score          : FLOAT 0-100 (confidence * 100 atau max dari skor array)
+  - accuracy       : FLOAT 0-100 (bisa sama dengan score jika tidak ada)
+  - predicted_class: STRING (nama gas: "Etanol", "Etilena", "Amonia", dll)
+  - confidence     : FLOAT 0.0-1.0 (confidence score)
+  - grade          : STRING ("high_grade", "low_grade", atau null)
+  - source         : STRING ("mqtt_p2" untuk identifier)
+  - device_id      : STRING (unique identifier ESP32)
+  - features       : ARRAY of FLOATS (6 scores untuk 6 gas, opsional)
+  - captured_at    : ISO 8601 timestamp UTC (opsional, default now())
+
+Gas Names (Kapitalisasi Penting!):
+  - "Etanol"        → Ethanol
+  - "Etilena"       → Ethylene
+  - "Amonia"        → Ammonia
+  - "Asetaldehida"  → Acetaldehyde
+  - "Aseton"        → Acetone
+  - "Toluena"       → Toluene
+
+
+================================================================================
+❌ FORMAT DATA YANG BELUM BISA DITERIMA
+================================================================================
+
+MQTT Topic Pattern (IoT 5C Format):
+  iot5/{tenant}/{device_id}/telemetry/inference
+
+  Contoh:
+    - iot5/default/g01-b01/telemetry/inference        ❌ NOT SUPPORTED YET
+    - iot5/team5a/ESP32-P2-001/telemetry/inference    ❌ NOT SUPPORTED YET
+
+Reason:
+  ❌ Backend tidak subscribe ke topic pattern "iot5/..."
+  ❌ Parser untuk format P2 pure belum ada
+  ❌ Field wajib database (sample_id, score, accuracy) tidak ada di P2 payload
+
+--------------------------------------------------------------------------------
+JSON Payload Format P2 (IoT 5C - NOT SUPPORTED YET)
+--------------------------------------------------------------------------------
+
+{
+  "schema_version": "1.0",
+  "device_id": "g01-b01",
+  "msg_id": "g01-b01-000000001",
+  "ts": "2027-01-15T08:30:00Z",
+  "ts_sync": true,
+  "uptime_ms": 14520,
+  "fw_version": "1.0.0",
+  "mode": "replay",
+  "synthetic": false,
+  "model_id": "P2-v1",
+  "model_sha256": "a3f9c8...",
+  "tugas": "klasifikasi",
+  "label": "etanol",
+  "label_idx": 0,
+  "skor": [0.89, 0.04, 0.02, 0.03, 0.01, 0.01],
+  "nilai": null,
+  "nilai_satuan": null,
+  "latensi_inferensi_us": 420,
+  "sumber_cuplikan": "D2:batch08:baris00000"
+}
+
+⚠️ This format will be supported in future update (ETA: ~20 minutes update)
+
+
+================================================================================
+🔧 MAPPING P2 PAYLOAD → LEGACY FORMAT
+================================================================================
+
+Jika Anda menggunakan format P2, convert dulu ke format legacy:
+
+Mapping:
+  P2 Field              →  Legacy Field
+  ─────────────────────────────────────────────────
+  label                 →  predicted_class (capitalize first letter)
+  skor[label_idx]       →  confidence
+  skor[label_idx] * 100 →  score
+  skor[label_idx] * 100 →  accuracy (sama dengan score)
+  skor array            →  features
+  ts                    →  captured_at
+  device_id             →  device_id
+  (hardcode)            →  sample_id = 0
+  (hardcode)            →  source = "mqtt_p2"
+  (hardcode)            →  grade = null
+
+Example Python Converter:
+  
+  def convert_p2_to_legacy(p2_payload):
+      label_idx = p2_payload["label_idx"]
+      confidence = p2_payload["skor"][label_idx]
+      
+      return {
+          "sample_id": 0,
+          "score": confidence * 100.0,
+          "accuracy": confidence * 100.0,
+          "predicted_class": p2_payload["label"].capitalize(),
+          "confidence": confidence,
+          "grade": None,
+          "source": "mqtt_p2",
+          "device_id": p2_payload["device_id"],
+          "features": p2_payload["skor"],
+          "captured_at": p2_payload["ts"]
+      }
+
+
+================================================================================
+📊 APA YANG AKAN MUNCUL DI DASHBOARD
+================================================================================
+
+Setelah data berhasil terkirim, akan muncul di:
+
+D1: Device List
+  - Device ID: g01-b01
+  - Status: Offline (karena tidak ada LWT message)
+  - Last Seen: Timestamp terakhir measurement
+
+D3: 6-Gas Classification Chart
+  - Bar chart 6 gas dengan nilai dari "features" array
+  - Etanol:       89% ████████████████████
+  - Etilena:       4% ██
+  - Amonia:        2% █
+  - Asetaldehida:  3% █
+  - Aseton:        1% █
+  - Toluena:       1% █
+
+D5: Ingestion Health
+  - Total Measurements: bertambah +1
+  - Latest Captured: timestamp terbaru
+
+D6: Alarm Table (Recent 20 Measurements)
+  - Entry baru muncul dengan:
+    Timestamp | Device ID | Predicted Class | Confidence
+    
+Backend Logs:
+  - "MQTT: Message received topic=enose/g01-b01/measurement"
+  - "MQTT: Measurement saved (201) measurement_id=xyz device_id=g01-b01"
+
+
+================================================================================
+🧪 TESTING MANUAL DARI LAPTOP
+================================================================================
+
+Install Mosquitto Client:
+  Windows (Chocolatey): choco install mosquitto
+  Linux (apt):          sudo apt-get install mosquitto-clients
+  macOS (brew):         brew install mosquitto
+
+Test Publish Command:
+  
+  mosquitto_pub -h broker.hivemq.com -p 1883 \
+    -t "enose/TEST-DEVICE/measurement" \
+    -m '{
+      "sample_id": 0,
+      "score": 85.5,
+      "accuracy": 85.5,
+      "predicted_class": "Etanol",
+      "confidence": 0.855,
+      "device_id": "TEST-DEVICE",
+      "features": [0.855, 0.05, 0.03, 0.02, 0.025, 0.02],
+      "source": "mqtt_test",
+      "captured_at": "2026-12-15T18:00:00Z"
+    }'
+
+Check Dashboard:
+  URL: https://enose-dashboard-app.azurewebsites.net/dashboard_new
+  Refresh halaman, cek D6 (Alarm Table) untuk entry baru
+
+
+================================================================================
+🔐 ESP32 FIRMWARE CONFIGURATION
+================================================================================
+
+Untuk ESP32-S3 firmware (Rust atau C++):
+
+MQTT Client Config:
+  
+  const char* MQTT_BROKER = "broker.hivemq.com";
+  const int   MQTT_PORT = 1883;
+  const char* MQTT_TOPIC = "enose/ESP32-P2-001/measurement";  // Ganti device_id
+  
+  // QoS settings
+  const int QOS_TELEMETRY = 1;  // At least once delivery
+
+WiFi Config (dari .env atau hardcode):
+  
+  const char* WIFI_SSID = "your_wifi_name";
+  const char* WIFI_PASSWORD = "your_wifi_password";
+
+Publish Example (pseudo-code):
+  
+  void publish_measurement(float* scores, int predicted_idx) {
+      String payload = "{";
+      payload += "\"sample_id\":0,";
+      payload += "\"score\":" + String(scores[predicted_idx] * 100) + ",";
+      payload += "\"accuracy\":" + String(scores[predicted_idx] * 100) + ",";
+      payload += "\"predicted_class\":\"" + get_gas_name(predicted_idx) + "\",";
+      payload += "\"confidence\":" + String(scores[predicted_idx]) + ",";
+      payload += "\"device_id\":\"ESP32-P2-001\",";
+      payload += "\"features\":[" + array_to_json(scores, 6) + "],";
+      payload += "\"source\":\"mqtt_p2\",";
+      payload += "\"captured_at\":\"" + get_iso8601_time() + "\"";
+      payload += "}";
+      
+      mqtt_client.publish("enose/ESP32-P2-001/measurement", payload.c_str(), 1);
+  }
+
+
+================================================================================
+📈 MONITORING & DEBUGGING
+================================================================================
+
+Backend Logs (Production):
+  
+  az webapp log tail --name enose-dashboard-app \
+                     --resource-group enose-dashboard-rg
+
+Expected Output:
+  
+  INFO enose_cloud: MQTT: Connected and subscribed topic=enose/+/measurement
+  INFO enose_cloud: MQTT: Message received topic=enose/g01-b01/measurement
+  INFO enose_cloud: MQTT: Measurement saved (201) measurement_id=abc-123
+
+Dashboard API Test:
+  
+  # Check health
+  curl https://enose-dashboard-app.azurewebsites.net/health
+  
+  # Check latest measurements
+  curl https://enose-dashboard-app.azurewebsites.net/api/v1/measurements | jq '.[:5]'
+  
+  # Check analytics summary
+  curl https://enose-dashboard-app.azurewebsites.net/api/v1/analytics/summary | jq
+
+MQTT Subscribe Test (dari laptop):
+  
+  mosquitto_sub -h broker.hivemq.com -p 1883 -t "enose/#" -v
+  
+  # This will show all messages published to enose/* topics
+
+
+================================================================================
+⚠️ TROUBLESHOOTING
+================================================================================
+
+Problem: Message tidak muncul di dashboard
+
+Checklist:
+  ✓ Topic format benar? (enose/{device_id}/measurement)
+  ✓ JSON valid? (cek dengan jsonlint.com)
+  ✓ Field wajib ada? (sample_id, score, accuracy)
+  ✓ WiFi connected?
+  ✓ MQTT broker reachable? (ping broker.hivemq.com)
+  ✓ QoS = 1?
+
+Debug Steps:
+  1. Test publish dari laptop dengan mosquitto_pub
+  2. Subscribe dari laptop dengan mosquitto_sub untuk lihat message
+  3. Check backend logs untuk error messages
+  4. Verify JSON format dengan validator
+
+
+================================================================================
+📋 CHECKLIST INTEGRASI
+================================================================================
+
+Sebelum Go-Live:
+  
+  [ ] WiFi SSID & password configured di ESP32
+  [ ] MQTT broker hostname & port correct (broker.hivemq.com:1883)
+  [ ] Topic format correct (enose/{device_id}/measurement)
+  [ ] JSON payload format sesuai spesifikasi
+  [ ] Field wajib (sample_id, score, accuracy) ada
+  [ ] Gas names capitalize (Etanol, bukan etanol)
+  [ ] Device ID unik per ESP32 (tidak ada duplicate)
+  [ ] Timestamp UTC ISO 8601 format
+  [ ] Features array berisi 6 float values
+  [ ] Test publish dari laptop berhasil
+  [ ] Data muncul di dashboard D6 (Alarm Table)
+  [ ] Backend logs confirm message received & saved
+
+
+================================================================================
+📞 SUPPORT & CONTACT
+================================================================================
+
+Dashboard Owner: Group A2-C12
+Backend Repository: (not public)
+Dashboard URL: https://enose-dashboard-app.azurewebsites.net/dashboard_new
+
+Untuk request support format P2 native (iot5 topic):
+  - Kontak: (isi dengan contact info)
+  - ETA: ~20 minutes backend update
+  - Benefit: Tidak perlu mapping manual, langsung kirim format P2 pure
+
+Future Updates Planned:
+  ✓ Support iot5/{tenant}/{device_id}/telemetry/inference topic
+  ✓ Historical data view dengan pagination & search
+  ✓ OTA firmware update management UI
+  ✓ Device status tracking dengan LWT (Last Will Testament)
+  ✓ Real-time notifications
+
+
+================================================================================
+📝 EXAMPLE PAYLOADS
+================================================================================
+
+Example 1: Etanol Detection (High Confidence)
+  
+  Topic: enose/ESP32-LAB-01/measurement
+  
+  {
+    "sample_id": 0,
+    "score": 92.5,
+    "accuracy": 92.5,
+    "predicted_class": "Etanol",
+    "confidence": 0.925,
+    "device_id": "ESP32-LAB-01",
+    "features": [0.925, 0.025, 0.015, 0.01, 0.015, 0.01],
+    "source": "mqtt_p2",
+    "captured_at": "2026-12-15T10:30:45Z"
+  }
+
+Example 2: Amonia Detection (Medium Confidence)
+  
+  Topic: enose/g01-b01/measurement
+  
+  {
+    "sample_id": 0,
+    "score": 76.3,
+    "accuracy": 76.3,
+    "predicted_class": "Amonia",
+    "confidence": 0.763,
+    "device_id": "g01-b01",
+    "features": [0.05, 0.08, 0.763, 0.04, 0.047, 0.02],
+    "source": "mqtt_p2",
+    "captured_at": "2026-12-15T10:31:00Z"
+  }
+
+Example 3: Aseton Detection (Low Confidence - Warning)
+  
+  Topic: enose/ESP32-P2-001/measurement
+  
+  {
+    "sample_id": 0,
+    "score": 54.2,
+    "accuracy": 54.2,
+    "predicted_class": "Aseton",
+    "confidence": 0.542,
+    "device_id": "ESP32-P2-001",
+    "features": [0.15, 0.12, 0.08, 0.075, 0.542, 0.033],
+    "source": "mqtt_p2",
+    "captured_at": "2026-12-15T10:31:15Z"
+  }
+
+
+================================================================================
+🔄 VERSION HISTORY
+================================================================================
+
+v1.0 (2026-12-15):
+  - Initial integration guide
+  - Support legacy format (enose/+/measurement topic)
+  - 6 gas classification support
+  - Basic dashboard panels (D1, D3, D5, D6)
+
+v1.1 (Planned):
+  - Add P2 format support (iot5 topic)
+  - Historical data panel
+  - OTA management UI
+  - Device status tracking with LWT
+
+
+================================================================================
+END OF INTEGRATION GUIDE
+================================================================================

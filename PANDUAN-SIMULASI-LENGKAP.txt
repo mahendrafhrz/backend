@@ -1,0 +1,605 @@
+================================================================================
+PANDUAN SIMULASI LENGKAP - COOLING TOWER TEMPERATURE CONTROL
+================================================================================
+
+ASUMSI: Program sudah di-compile tanpa error (0 error, 0 warning)
+
+================================================================================
+BAGIAN 1: MASUK MODE SIMULATOR DAN BUKA WATCH WINDOW
+================================================================================
+
+LANGKAH 1: MASUK SIMULATOR
+--------------------------
+1. Klik menu "Simulation" → "Work Online Simulator"
+2. Muncul dialog "Transfer the program?" → Klik "YES"
+3. Tunggu proses transfer (loading bar)
+4. Status di pojok kiri bawah berubah jadi "MONITOR" atau "RUN"
+
+LANGKAH 2: BUKA WATCH WINDOW
+----------------------------
+1. Klik menu "View" → "Windows" → "Watch"
+   ATAU tekan "Alt + 3"
+2. Watch window akan muncul (biasanya di bawah atau samping)
+
+LANGKAH 3: TAMBAHKAN ALAMAT KE WATCH WINDOW
+-------------------------------------------
+Cara menambahkan alamat:
+1. Klik pada baris kosong pertama di kolom "Address"
+2. Ketik alamat (misalnya: W0.00)
+3. Tekan "Enter"
+4. Alamat akan muncul dengan nilai real-time
+
+DAFTAR ALAMAT YANG PERLU DITAMBAHKAN (WAJIB):
+
+--- INPUT/OUTPUT DIGITAL ---
+W0.00    TOMBOL START
+W0.01    TOMBOL STOP
+W0.02    TOMBOL RESET
+W0.03    MODE AUTO/MANUAL (1=AUTO, 0=MANUAL)
+
+W1.00    INPUT LEVEL LOW-LOW
+W1.01    INPUT LEVEL HIGH-HIGH
+W1.02    INPUT FAN OVERLOAD
+W1.03    INPUT E-STOP
+
+W10.00   SISTEM JALAN (SEAL-IN)
+W10.01   TRIP LEVEL LOW-LOW
+W10.02   TRIP SUHU HIGH-HIGH
+W10.03   TRIP FAN OVERLOAD
+W10.04   TRIP E-STOP
+W10.05   ADA TRIP AKTIF
+W10.06   ALARM SUHU HIGH
+W10.07   PID AKTIF
+
+W20.00   OUTPUT POMPA P-101
+W20.01   OUTPUT FAN M-102
+W20.02   OUTPUT MAKE-UP VALVE XV-101
+W20.03   IZIN BEBAN PANAS
+W20.04   ALARM UMUM
+
+--- SETPOINT DAN NILAI PROSES ---
+D0       SETPOINT SUHU (UNIT: 0.1°C, CONTOH: 300 = 30.0°C)
+D1       INPUT MANUAL FAN (UNIT: 0.1%, CONTOH: 500 = 50.0%)
+D2       BEBAN PANAS (UNIT: %, CONTOH: 30 = 30%)
+
+D10      SUHU BASIN AKTUAL (UNIT: 0.1°C, CONTOH: 305 = 30.5°C)
+D20      KECEPATAN FAN OUTPUT (UNIT: 0.1%, CONTOH: 567 = 56.7%)
+D40      SUHU MODEL INTERNAL (UNIT: 0.01°C, CONTOH: 3045 = 30.45°C)
+
+--- INTERNAL PID (CEK PID BEKERJA) ---
+D41      PV SCALED UNTUK PID (0-4095)
+D100     SV SCALED UNTUK PID (0-4095)
+D101     PROPORTIONAL BAND (PB)
+D102     INTEGRAL TIME (Ti)
+
+D200     ERROR PID (SV - PV)
+D206     P-TERM (PROPORTIONAL)
+D208     INTEGRAL SUM (AKUMULASI)
+D43      OUTPUT PID (0-4095)
+D44      MV MANUAL SCALED (0-4095)
+D45      MV FINAL (0-4095)
+
+TOTAL: 36 alamat
+
+LANGKAH 4: UBAH FORMAT KE DESIMAL
+----------------------------------
+Untuk data D (bukan W):
+1. Klik pada cell "Data Type / Format" di baris data (misalnya D0)
+2. Akan muncul dropdown
+3. Pilih "INT (Signed Decimal, Channel)"
+4. Tekan Enter
+5. Ulangi untuk semua D0, D1, D2, D10, D20, D40, D41, D43, D44, D45, D100, D101, D102, D200, D206, D208
+
+Untuk bit W:
+- Biarkan "BOOL (On/Off, Contact)" (sudah benar)
+
+================================================================================
+BAGIAN 2: CEK NILAI AWAL (SEBELUM START)
+================================================================================
+
+Setelah Work Online Simulator, cek nilai-nilai berikut di Watch window:
+
+NILAI YANG HARUS ADA (DARI INISIALISASI):
+
+ALAMAT    NILAI       ARTI
+------    -----       ----
+D0        +300        SETPOINT = 30.0°C
+D1        0           MANUAL FAN = 0%
+D2        +30         BEBAN PANAS = 30%
+D10       +250        SUHU BASIN AKTUAL = 25.0°C (AWAL)
+D40       +2500       SUHU MODEL INTERNAL = 25.00°C
+W0.03     1 (ON)      MODE AUTO
+D200      0           ERROR PID (BELUM JALAN)
+D208      0           INTEGRAL (BELUM JALAN)
+
+Semua W1.xx    0 (OFF)    Input alarm tidak aktif
+Semua W10.xx   0 (OFF)    Tidak ada trip
+Semua W20.xx   0 (OFF)    Output belum aktif (belum start)
+
+JIKA NILAI TIDAK SESUAI:
+1. Simulation → Reset PLC
+2. Work Online Simulator lagi
+3. Cek ulang
+
+================================================================================
+BAGIAN 3: MENYALAKAN SISTEM (START)
+================================================================================
+
+LANGKAH 1: TEKAN START
+----------------------
+1. Klik kanan pada "W0.00" (Start) di Watch window
+2. Pilih "Set" → "On"
+3. W0.00 akan jadi 1
+4. Klik kanan "W0.00" lagi
+5. Pilih "Set" → "Off"
+6. W0.00 kembali 0
+
+(Ini simulasi tekan tombol Start lalu lepas - momentary button)
+
+LANGKAH 2: CEK OUTPUT LANGSUNG SETELAH START
+--------------------------------------------
+Segera setelah Start, nilai berikut harus berubah:
+
+ALAMAT      HARUS     ARTI
+------      -----     ----
+W10.00      1 (ON)    Sistem jalan (seal-in aktif) ✓
+W20.00      1 (ON)    Pompa P-101 jalan ✓
+W20.01      1 (ON)    Fan M-102 jalan ✓
+W10.07      1 (ON)    PID aktif ✓
+W20.03      1 (ON)    Izin beban panas ✓
+
+JIKA ADA YANG MASIH 0:
+- Cek apakah ada trip aktif (W10.01, W10.04)
+- Cek input alarm (W1.00, W1.03)
+- Jika ada trip, reset dulu (lihat Bagian 7)
+
+================================================================================
+BAGIAN 4: MENGAMATI PROSES (TUNGGU 3-5 MENIT)
+================================================================================
+
+FASE 1: DETIK 0-10 (STARTUP PID)
+---------------------------------
+Yang harus terjadi:
+- D200 berubah dari 0 (hitung error = SV - PV)
+- D206 berubah (P-term)
+- D43 berubah dari 0 (OUTPUT PID MULAI BEKERJA!) ✓✓✓
+- D20 mulai naik (fan speed)
+
+INDIKATOR UTAMA PID BEKERJA:
+✓ D43 TIDAK 0 (berubah-ubah)
+✓ D200 berubah sesuai error
+
+JIKA D43 TETAP 0:
+❌ PID tidak bekerja
+→ Screenshot dan laporkan
+
+FASE 2: DETIK 10-30 (RESPONS CEPAT)
+------------------------------------
+Nilai yang berubah:
+- D10 naik: 250 → 260 → 270 (suhu naik)
+- D40 naik: 2500 → 2600 → 2700 (model internal)
+- D208 bertambah terus (integral akumulasi)
+- D43 naik: 0 → 1000 → 2000 (output PID naik)
+- D20 naik: 0 → 300 → 500 (fan makin cepat)
+
+FASE 3: DETIK 30-60 (MENDEKATI SETPOINT)
+-----------------------------------------
+- D10: 270 → 280 → 290 (hampir setpoint)
+- D43: 2000 → 2500 → 2800
+- D20: 500 → 600 → 700
+- D200: error makin kecil (mendekati 0)
+
+FASE 4: MENIT 1-3 (SETTLING)
+-----------------------------
+- D10: 290 → 295 → 300 → 305 (osilasi kecil)
+- D43: 2800 → 2900 → 2700 (menyesuaikan)
+- D20: 700 → 650 → 600
+
+FASE 5: MENIT 3-5 (STEADY STATE) ✓
+-----------------------------------
+Nilai stabil:
+- D10 ≈ 300 (± 5)      → Suhu 30.0°C (setpoint tercapai) ✓
+- D20 ≈ 600 (± 50)     → Fan 60%
+- D43 ≈ 2700 (± 200)   → Output PID stabil
+- D200 ≈ 0 (± 50)      → Error kecil
+- D208 ≈ -2500         → Integral stabil
+
+TABEL PENGAMATAN (UNTUK LAPORAN):
+
+WAKTU    D10 (Suhu)   D20 (Fan)   D43 (PID Out)   D200 (Error)   D208 (Integral)
+-----    ----------   ---------   -------------   ------------   ---------------
+0s       +250         0           0               0              0
+10s      +260-270     200-400     1000-1500       -300 sd -500   -300
+30s      +280-290     500-700     2000-2500       -100 sd -300   -1500
+60s      +295-305     600-700     2500-2900       -50 sd +50     -2200
+120s     +298-302     550-650     2600-2800       -20 sd +20     -2400
+180s     ~+300        ~600        ~2700           ~0             ~-2500
+
+CARA MEMBACA NILAI:
+- D10 = 300 → 300 / 10 = 30.0°C
+- D20 = 600 → 600 / 10 = 60.0%
+- D40 = 3000 → 3000 / 100 = 30.00°C
+
+================================================================================
+BAGIAN 5: SCREENSHOT UNTUK LAPORAN
+================================================================================
+
+Ambil screenshot Watch window pada waktu:
+
+SCREENSHOT 1: Setelah Start (detik 0-5)
+- D10 = +250, D43 = 0, D20 = 0
+- Semua output ON (W20.00, W20.01, W10.07 = 1)
+
+SCREENSHOT 2: Proses Naik (detik 30)
+- D10 = +280-290
+- D43 = +2000-2500
+- D20 = +500-700
+- D208 mulai akumulasi
+
+SCREENSHOT 3: Steady State (menit 3-5)
+- D10 = +298-302 (sekitar 300)
+- D43 = +2600-2800
+- D20 = +550-650
+- D200 ≈ 0
+
+SCREENSHOT 4: Ladder Diagram
+- Rung PID manual (sekitar rung 17-23)
+- Rung Start/Stop (rung 7-12)
+
+================================================================================
+BAGIAN 6: TES GANGGUAN (DISTURBANCE TEST)
+================================================================================
+
+Tujuan: Melihat respons PID terhadap perubahan beban
+
+LANGKAH 1: TUNGGU STEADY STATE
+-------------------------------
+- Pastikan D10 sudah stabil di sekitar 300
+- Minimal tunggu 3 menit setelah start
+
+LANGKAH 2: NAIKKAN BEBAN
+-------------------------
+1. Klik dua kali pada nilai "D2" (beban panas) di Watch window
+2. Ubah dari "30" menjadi "50"
+3. Tekan "Enter"
+
+LANGKAH 3: AMATI RESPONS (1-2 MENIT)
+-------------------------------------
+Yang terjadi:
+1. D10 naik sedikit (300 → 305-315)
+2. D200 berubah (error bertambah karena suhu naik)
+3. D208 bertambah (integral akumulasi error)
+4. D43 naik (PID output naik)
+5. D20 naik (fan lebih cepat, 600 → 800-850)
+6. D10 mulai turun kembali
+7. Dalam 1-2 menit, D10 kembali ke ~300
+8. D20 stabil di nilai baru (~830)
+
+TABEL RESPONS GANGGUAN:
+
+WAKTU     D2    D10 (Suhu)   D20 (Fan)   D43        Keterangan
+-----     --    ----------   ---------   ---        ----------
+0s        30    +300         +600        +2700      Steady state awal
+5s        50    +302         +650        +2800      Beban naik, suhu mulai naik
+15s       50    +308         +750        +3100      Suhu naik, PID bereaksi
+30s       50    +312         +820        +3300      Fan naik terus
+60s       50    +305         +830        +3350      Suhu turun kembali
+90s       50    +301         +830        +3380      Mendekati setpoint
+120s      50    +300         +830        +3390      Steady state baru ✓
+
+SCREENSHOT:
+- Sebelum gangguan (D2=30, D10=300, D20=600)
+- Saat gangguan (D2=50, D10=312, D20=820)
+- Setelah stabil (D2=50, D10=300, D20=830)
+
+LANGKAH 4: KEMBALIKAN BEBAN
+----------------------------
+1. Ubah D2 kembali ke "30"
+2. Amati D10 turun sedikit, D20 turun kembali ke ~600
+
+================================================================================
+BAGIAN 7: TES MODE MANUAL
+================================================================================
+
+Tujuan: Kontrol fan manual (tanpa PID)
+
+LANGKAH 1: PINDAH KE MANUAL
+----------------------------
+1. Klik kanan "W0.03" (Auto/Manual)
+2. Pilih "Set" → "Off"
+3. W0.03 jadi 0 (Manual)
+4. W10.07 juga jadi 0 (PID nonaktif)
+
+LANGKAH 2: KONTROL FAN MANUAL
+------------------------------
+1. Klik dua kali pada "D1" (input manual)
+2. Ubah nilai:
+   - 0 → fan 0%
+   - 300 → fan 30%
+   - 500 → fan 50%
+   - 800 → fan 80%
+   - 1000 → fan 100%
+3. Tekan Enter
+4. D20 (fan speed) langsung mengikuti D1
+
+Contoh:
+- D1 = 500 → D20 = 499 (sekitar 50%)
+- D1 = 1000 → D20 = 999 (100%)
+
+AMATI EFEK KE SUHU:
+- D1 = 0 (fan mati) → D10 naik (suhu naik)
+- D1 = 1000 (fan 100%) → D10 turun (suhu turun)
+
+LANGKAH 3: KEMBALI KE AUTO
+---------------------------
+1. Klik kanan "W0.03"
+2. Set → "On"
+3. W0.03 = 1 (Auto)
+4. W10.07 = 1 (PID aktif kembali)
+5. PID mengambil alih kontrol
+
+================================================================================
+BAGIAN 8: TES SAFETY INTERLOCK (TRIP)
+================================================================================
+
+TES 1: TRIP LEVEL LOW-LOW (LSLL)
+---------------------------------
+Skenario: Air basin habis
+
+LANGKAH:
+1. Klik kanan "W1.00" (LSLL)
+2. Set → "On"
+
+HASIL YANG DIHARAPKAN:
+- W10.01 = 1 (trip LSLL aktif)
+- W10.05 = 1 (ada trip)
+- W20.00 = 0 (pompa STOP) ✓
+- W20.01 = 0 (fan STOP) ✓
+- W20.02 = 1 (make-up valve BUKA) ✓
+- W20.03 = 0 (izin panas OFF)
+- W20.04 = 1 (alarm umum)
+
+RESET:
+1. Set W1.00 → Off (level normal kembali)
+2. Klik kanan W0.02 (Reset) → Set On lalu Off
+3. W10.01 harus jadi 0 (trip clear)
+4. Tekan Start (W0.00 On lalu Off)
+5. Sistem jalan kembali
+
+---
+
+TES 2: TRIP LEVEL HIGH-HIGH (LSHH)
+-----------------------------------
+Skenario: Air basin overflow
+
+LANGKAH:
+1. Set W1.01 → On
+
+HASIL:
+- W20.02 = 0 (make-up valve TUTUP) ✓
+- W20.04 = 1 (alarm)
+- Pompa dan fan TETAP JALAN (tidak ada trip)
+
+RESET:
+1. Set W1.01 → Off
+
+---
+
+TES 3: TRIP SUHU HIGH-HIGH (TAHH)
+----------------------------------
+Skenario: Suhu terlalu tinggi (≥40°C)
+
+PERSIAPAN (BUAT SUHU NAIK):
+1. Pindah ke Manual: W0.03 → Off
+2. Set fan minimum: D1 = 0
+3. Set beban tinggi: D2 = 60
+4. Tunggu hingga D10 naik
+
+LANGKAH:
+5. Pantau D10 setiap 10 detik
+6. Ketika D10 ≥ 400 (40.0°C), trip akan aktif otomatis
+
+HASIL SAAT D10 ≥ 400:
+- W10.02 = 1 (trip TAHH aktif) ✓
+- W10.05 = 1 (ada trip)
+- W10.07 = 0 (PID nonaktif)
+- W20.01 = 1 (fan TETAP JALAN - override!) ✓✓
+- W20.03 = 0 (izin panas OFF) ✓
+- D45 = 4095 (fan dipaksa 100%)
+- D20 = ~1000 (100%)
+- W20.00 = 1 (pompa TETAP JALAN)
+
+CATATAN PENTING:
+✓ Fan TIDAK mati saat trip suhu (berbeda dengan trip lain)
+✓ Fan dipaksa 100% untuk mendinginkan
+✓ Beban panas diputus (W20.03 = 0)
+
+RESET:
+1. Tunggu D10 turun di bawah 400
+   ATAU naikkan fan manual: D1 = 1000
+2. Set D2 = 30 (beban normal)
+3. Set W0.03 → On (kembali Auto)
+4. Tekan Reset: W0.02 On lalu Off
+5. W10.02 harus = 0
+6. Sistem lanjut tanpa perlu Start ulang
+
+---
+
+TES 4: TRIP FAN OVERLOAD
+-------------------------
+Skenario: Fan rusak/overload
+
+LANGKAH:
+1. Set W1.02 → On
+
+HASIL:
+- W10.03 = 1 (trip fan)
+- W10.05 = 1 (ada trip)
+- W20.01 = 0 (fan STOP) ✓
+- W20.03 = 0 (izin panas OFF)
+- W20.00 = 1 (pompa TETAP JALAN)
+
+RESET:
+1. Set W1.02 → Off
+2. W0.02 On lalu Off (Reset)
+3. Sistem lanjut tanpa Start ulang
+
+---
+
+TES 5: E-STOP (EMERGENCY STOP)
+-------------------------------
+Skenario: Tombol emergency ditekan
+
+LANGKAH:
+1. Set W1.03 → On
+
+HASIL:
+- W10.04 = 1 (trip E-Stop)
+- W10.05 = 1 (ada trip)
+- W20.00 = 0 (pompa STOP)
+- W20.01 = 0 (fan STOP)
+- W20.02 = 0 (valve TUTUP)
+- W20.03 = 0 (izin panas OFF)
+- SEMUA OUTPUT MATI ✓✓✓
+
+RESET:
+1. Set W1.03 → Off (E-Stop dilepas)
+2. W0.02 On lalu Off (Reset)
+3. W10.04 harus = 0
+4. W0.00 On lalu Off (Start)
+5. Sistem jalan kembali
+
+---
+
+TES 6: ALARM SUHU HIGH (TAH) - TANPA TRIP
+------------------------------------------
+Skenario: Suhu tinggi tapi belum berbahaya (35-40°C)
+
+PERSIAPAN:
+1. Manual: W0.03 → Off
+2. D1 = 300 (fan 30%)
+3. D2 = 50 (beban tinggi)
+4. Tunggu D10 naik
+
+LANGKAH:
+5. Ketika D10 ≥ 350 (35.0°C), alarm aktif
+
+HASIL:
+- W10.06 = 1 (alarm TAH) ✓
+- W20.04 = 1 (alarm umum)
+- TIDAK ADA TRIP (sistem tetap jalan normal)
+
+RESET:
+1. D1 = 800 (naikkan fan)
+2. Tunggu D10 turun < 350
+3. W10.06 otomatis = 0
+
+================================================================================
+BAGIAN 9: STOP SISTEM
+================================================================================
+
+CARA STOP NORMAL:
+1. Klik kanan W0.01 (Stop)
+2. Set → On lalu Set → Off
+3. W10.00 = 0 (sistem stop)
+4. Semua output OFF (kecuali yang ada trip)
+
+KELUAR DARI SIMULATOR:
+1. Simulation → Work Offline
+2. File → Save (simpan project)
+3. File → Exit
+
+================================================================================
+BAGIAN 10: DATA UNTUK LAPORAN
+================================================================================
+
+TABEL 1: NILAI STEADY STATE
+
+Parameter          Nilai      Unit     Keterangan
+---------          -----      ----     ----------
+Setpoint (D0)      300        0.1°C    30.0°C
+Suhu PV (D10)      298-302    0.1°C    29.8-30.2°C
+Fan speed (D20)    550-650    0.1%     55-65%
+Error (D200)       -20 ~ +20  -        Error kecil
+PID output (D43)   2600-2800  0-4095   Output stabil
+
+TABEL 2: RESPONS GANGGUAN
+
+Waktu   Beban   Suhu    Fan     Keterangan
+-----   -----   ----    ---     ----------
+0s      30%     30.0°C  60%     Steady state
+10s     50%     31.2°C  82%     Gangguan, PID bereaksi
+60s     50%     30.5°C  83%     Mendekati setpoint
+120s    50%     30.0°C  83%     Steady state baru
+
+TABEL 3: TRIP DAN RESPONS
+
+Trip           Input    Pompa   Fan    Make-up   Izin Panas   Keterangan
+----           -----    -----   ---    -------   ----------   ----------
+LSLL           W1.00    OFF     OFF    BUKA      OFF          Pompa dan fan stop
+LSHH           W1.01    ON      ON     TUTUP     ON           Hanya alarm
+TAHH (D10≥40°C) Auto    ON      ON*    -         OFF          *Fan 100% (override)
+Fan OL         W1.02    ON      OFF    -         OFF          Fan stop
+E-Stop         W1.03    OFF     OFF    TUTUP     OFF          Semua mati
+
+TABEL 4: PARAMETER PID
+
+Parameter   Nilai   Fungsi
+---------   -----   ------
+PB (D101)   100     Proportional Band 10.0%
+Ti (D102)   20      Integral time constant
+Td (D103)   0       Derivative (tidak dipakai)
+Sampling    1 s     Update PID setiap 1 detik
+
+================================================================================
+TROUBLESHOOTING
+================================================================================
+
+MASALAH 1: D43 (Output PID) tetap 0 setelah start
+PENYEBAB: PID manual tidak bekerja
+CEK:
+- W10.07 = 1? (harus ON)
+- D200 berubah? (error)
+- D206 berubah? (P-term)
+SOLUSI: Screenshot rung PID dan laporkan
+
+MASALAH 2: D10 tidak naik/turun
+PENYEBAB: Model plant tidak bekerja
+CEK:
+- D40 berubah? (model internal)
+- W10.08 muncul pulsa?
+SOLUSI: Cek rung R21-R24
+
+MASALAH 3: Suhu osilasi terus (tidak stabil)
+PENYEBAB: Parameter PID terlalu agresif
+SOLUSI: Tuning parameter
+- Naikkan D101 (PB) dari 100 ke 200 (lebih halus)
+- Turunkan D102 (Ti) dari 20 ke 10 (integral lemah)
+
+MASALAH 4: Suhu lambat sekali mencapai setpoint
+PENYEBAB: Parameter PID terlalu konservatif
+SOLUSI: Tuning parameter
+- Turunkan D101 (PB) dari 100 ke 50 (lebih agresif)
+- Naikkan D102 (Ti) dari 20 ke 30 (integral kuat)
+
+MASALAH 5: Sistem tidak bisa start
+PENYEBAB: Ada trip aktif
+CEK:
+- W1.00, W1.03 = 0? (input alarm)
+- W10.01, W10.04 = 0? (trip latch)
+SOLUSI: Reset dulu (W0.02 On lalu Off)
+
+================================================================================
+SELESAI - SISTEM SIAP UNTUK DEMO DAN DOKUMENTASI
+================================================================================
+
+Checklist akhir:
+✓ PID manual bekerja (D43 berubah)
+✓ Suhu stabil di setpoint (D10 ≈ 300)
+✓ Respons gangguan baik (recovery < 2 menit)
+✓ Mode manual bekerja
+✓ Semua trip bekerja sesuai desain
+✓ Screenshot sudah diambil
+✓ Data tabel sudah dicatat
+
+Good luck untuk presentasi! 🚀

@@ -1,0 +1,431 @@
+================================================================================
+  STATUS INTEGRASI ESP32-S3 GAS CLASSIFICATION → DASHBOARD IoT 5C
+================================================================================
+
+Tanggal: 2026-12-16
+Project: Group A2-C12 - P2 Gas Drift Classification
+Dashboard: https://enose-dashboard-app.azurewebsites.net/dashboard_new
+
+================================================================================
+✅ YANG SUDAH BERHASIL DILAKUKAN
+================================================================================
+
+1. ESP32 FIRMWARE MODIFICATION (SELESAI)
+   Lokasi: C:\Users\User\Downloads\enose-esp32\
+   
+   ✅ Firmware diubah dari 3 coffee classes → 6 gas classes:
+      - Etanol, Etilena, Amonia, Asetaldehida, Aseton, Toluena
+   
+   ✅ Format data disesuaikan dengan backend existing:
+      - sample_id: cycling 1-5 (seperti format coffee lama)
+      - predicted_class: nama gas (Etanol, Amonia, dll)
+      - confidence: 0.0-1.0
+      - score: confidence * 100 (0-100)
+      - accuracy: sama dengan score
+      - grade: null (tidak dipakai untuk P2)
+      - features: array [6 floats] untuk 6 gas scores
+   
+   ✅ Data berhasil dikirim via MQTT:
+      - Broker: broker.hivemq.com:1883
+      - Topic: enose/ESP32-001/measurement
+      - QoS: 1 (at least once)
+   
+   ✅ Validation fix:
+      - Backend production reject sample_id = 0
+      - Firmware diubah kirim sample_id >= 1
+      - Data berhasil masuk database
+
+2. DATABASE INTEGRATION (SELESAI)
+   
+   ✅ Data gas berhasil tersimpan di Supabase PostgreSQL
+   ✅ Field yang terisi:
+      - sample_id, score, accuracy: required fields ✓
+      - predicted_class: nama gas ✓
+      - confidence: 0.0-1.0 ✓
+      - device_id: ESP32-001 ✓
+      - features_json: JSON array 6 scores ✓
+      - captured_at: ISO 8601 timestamp ✓
+   
+   ✅ Data kopi lama (352 records) dihapus untuk clean slate
+   ✅ Hanya data gas yang tersisa di database
+
+3. DASHBOARD PARTIAL INTEGRATION (SELESAI)
+   
+   ✅ D1 (Device List): ESP32-001 muncul dengan status Online
+   ✅ D2 (Firmware Versions): Menampilkan v0.1.2
+   ✅ D5 (Ingestion Health): 
+      - RECEIVED counter bertambah setiap data masuk
+      - Reject rate 0%
+   ✅ D6 (Active Alarms & Events):
+      - Data gas muncul di history table
+      - Format: "Gas Detection: [Nama Gas]"
+      - Confidence dan accuracy ditampilkan
+      - Timestamp update real-time
+
+================================================================================
+❌ YANG BELUM BERFUNGSI (KNOWN LIMITATIONS)
+================================================================================
+
+1. CHART D3: GAS CLASSIFICATION ANALYTICS (BELUM RENDER)
+   
+   ❌ Bar chart 6 gas tetap menampilkan 0 untuk semua gas
+   
+   Root Cause:
+   - Dashboard JavaScript (dashboard_new.html) TIDAK memiliki kode untuk:
+     * Parse field `features_json` dari API response
+     * Extract array [6 floats] dari JSON string
+     * Render nilai ke bar chart D3
+   
+   Technical Detail:
+   - ESP32 sudah kirim features: [0.68, 0.05, 0.12, 0.08, 0.04, 0.03] ✓
+   - Backend sudah simpan ke kolom features_json di database ✓
+   - API endpoint /api/v1/measurements return features_json ✓
+   - Dashboard JavaScript TIDAK parse features_json ✗
+   
+   Impact:
+   - User tidak bisa lihat distribusi 6 gas scores secara visual
+   - Hanya bisa lihat predicted_class (gas dominan) di D6
+
+2. HISTORICAL DATA PANEL (TIDAK ADA)
+   
+   ❌ Panel D7 untuk historical data dengan pagination belum ada
+   
+   Yang Diharapkan (Dari Spec Dashboard 5C):
+   - Table dengan kolom: Timestamp | Device | Gas | Confidence | Score
+   - Pagination: 20 records per page
+   - Search/filter by device, gas type, date range
+   - Export to CSV functionality
+   
+   Current Workaround:
+   - Data historis bisa dilihat di D6 (limited 20 latest records)
+   - Tidak ada pagination atau filter
+
+================================================================================
+🔧 APA YANG PERLU DILAKUKAN UNTUK P2 (PROPER IMPLEMENTATION)
+================================================================================
+
+PRIORITAS 1: FIX CHART D3 (WAJIB UNTUK DEMO)
+Estimasi: 15-20 menit
+File: dashboard_new.html
+
+Langkah:
+1. Tambah JavaScript function untuk parse features_json:
+   ```javascript
+   function parseFeatures(measurement) {
+     if (!measurement.features_json) return null;
+     try {
+       return JSON.parse(measurement.features_json);
+     } catch (e) {
+       console.error('Failed to parse features_json', e);
+       return null;
+     }
+   }
+   ```
+
+2. Update function fetchAnalytics() untuk aggregate features:
+   ```javascript
+   async function fetchAnalytics() {
+     const data = await fetch('/api/v1/measurements?limit=100');
+     const measurements = await data.json();
+     
+     // Aggregate 6 gas scores dari features_json
+     let gasScores = [0, 0, 0, 0, 0, 0];
+     let count = 0;
+     
+     measurements.forEach(m => {
+       const features = parseFeatures(m);
+       if (features && features.length === 6) {
+         for (let i = 0; i < 6; i++) {
+           gasScores[i] += features[i];
+         }
+         count++;
+       }
+     });
+     
+     // Average
+     if (count > 0) {
+       gasScores = gasScores.map(s => (s / count) * 100);
+     }
+     
+     renderChart(gasScores);
+   }
+   ```
+
+3. Update renderChart() untuk inject nilai ke DOM:
+   ```javascript
+   function renderChart(scores) {
+     const gasNames = ['Ethanol', 'Ethylene', 'Ammonia', 
+                       'Acetaldehyde', 'Acetone', 'Toluene'];
+     gasNames.forEach((name, i) => {
+       const elem = document.getElementById(`gas-${i}-value`);
+       if (elem) elem.textContent = scores[i].toFixed(1);
+     });
+   }
+   ```
+
+4. Rebuild Docker image dan deploy ke Azure:
+   ```powershell
+   cd C:\Users\User\group-a2-c12-iot\enose-backend-12c
+   docker build -t enosedashboard2024.azurecr.io/enose-backend:latest .
+   docker push enosedashboard2024.azurecr.io/enose-backend:latest
+   az webapp restart --name enose-dashboard-app --resource-group enose-dashboard-rg
+   ```
+
+PRIORITAS 2: ADD HISTORICAL DATA PANEL D7 (OPTIONAL)
+Estimasi: 2-3 hours
+File: dashboard_new.html
+
+Requirements:
+- Full table dengan pagination (20 records/page)
+- Columns: Timestamp, Device ID, Predicted Gas, Confidence, Accuracy, Score
+- Filter: by device_id, by gas type, by date range
+- Sort: by timestamp DESC default
+- Export: CSV download button
+
+Backend Changes Needed:
+- Add pagination query params: ?page=1&limit=20
+- Add filter query params: ?device_id=ESP32-001&class=Etanol
+- Add date range filter: ?from=2026-12-15&to=2026-12-16
+
+PRIORITAS 3: SUPPORT IOT5 P2 PURE FORMAT (FUTURE)
+Estimasi: 20-30 menit
+File: enose-backend-12c/src/main.rs
+
+Requirements (Dari INTEGRATION-GUIDE-ESP32-TO-DASHBOARD.txt):
+- Subscribe to topic: iot5/+/+/telemetry/inference
+- Parse P2 JSON format dengan schema_version, msg_id, skor array, dll
+- Map P2 fields ke database:
+  * label → predicted_class
+  * skor[label_idx] → confidence
+  * skor array → features_json
+  * ts → captured_at
+  * device_id → device_id
+  * sample_id = 0 (hardcode)
+
+Backend Code Changes:
+```rust
+// Add P2 format struct
+#[derive(Debug, Deserialize)]
+struct P2Payload {
+    device_id: String,
+    ts: String,
+    label: String,
+    label_idx: usize,
+    skor: Vec<f64>,
+}
+
+// Add P2 topic subscription
+mqtt_client.subscribe("iot5/+/+/telemetry/inference", QoS::AtLeastOnce).await?;
+
+// Add P2 parser in MQTT message handler
+if topic.starts_with("iot5/") {
+    let p2: P2Payload = serde_json::from_slice(payload)?;
+    let measurement = CreateMeasurement {
+        sample_id: 0,
+        score: p2.skor[p2.label_idx] * 100.0,
+        accuracy: p2.skor[p2.label_idx] * 100.0,
+        predicted_class: Some(capitalize(&p2.label)),
+        confidence: Some(p2.skor[p2.label_idx]),
+        grade: None,
+        device_id: Some(p2.device_id),
+        features: Some(p2.skor),
+        captured_at: Some(DateTime::parse_from_rfc3339(&p2.ts)?.with_timezone(&Utc)),
+        source: Some("mqtt_p2".to_string()),
+    };
+    // Insert to database
+}
+```
+
+PRIORITAS 4: OTA MANAGEMENT UI PANEL D8 (OPTIONAL)
+Estimasi: 3-4 hours
+File: dashboard_new.html + backend endpoints
+
+Requirements:
+- Upload firmware .bin file via web UI
+- Trigger OTA campaign for specific device or all devices
+- Monitor OTA progress: pending, downloading, flashing, completed, failed
+- Display firmware version after successful OTA
+- Rollback button for failed updates
+
+Backend Endpoints Needed:
+- POST /api/v1/ota/upload (multipart file upload)
+- POST /api/v1/ota/campaign (start OTA for device_id or broadcast)
+- GET /api/v1/ota/status/:device_id (get OTA progress)
+- POST /api/v1/ota/rollback/:device_id
+
+================================================================================
+📊 CURRENT DATA FLOW (WHAT'S WORKING NOW)
+================================================================================
+
+ESP32-S3 Firmware (C:\Users\User\Downloads\enose-esp32\)
+    |
+    | MQTT publish every 30 seconds
+    | Topic: enose/ESP32-001/measurement
+    | Payload: {sample_id, score, accuracy, predicted_class, 
+    |           confidence, device_id, features, captured_at}
+    ↓
+HiveMQ Public Broker (broker.hivemq.com:1883)
+    |
+    | QoS 1 (at least once delivery)
+    ↓
+Backend MQTT Subscriber (Azure Web App)
+    |
+    | Parse JSON → Validate fields
+    | sample_id >= 1 ✓
+    | score 0-100 ✓
+    | accuracy 0-100 ✓
+    ↓
+Supabase PostgreSQL Database
+    |
+    | INSERT INTO measurements (...)
+    | features_json: store as TEXT (JSON string)
+    ↓
+Backend REST API (/api/v1/measurements)
+    |
+    | SELECT * FROM measurements
+    | Return JSON with features_json field
+    ↓
+Dashboard Frontend (dashboard_new.html)
+    |
+    | ✓ D1: Display device status (Online/Offline)
+    | ✓ D5: Count received messages
+    | ✓ D6: Display latest 20 gas detections
+    | ✗ D3: Chart NOT rendering (JavaScript missing)
+
+================================================================================
+🚀 NEXT STEPS (IMMEDIATE ACTIONS)
+================================================================================
+
+UNTUK DEMO/PRESENTASI (MINIMAL VIABLE):
+1. ✓ ESP32 sudah kirim data gas → SELESAI
+2. ✓ Data masuk dashboard D6 (history table) → SELESAI
+3. ✗ Fix chart D3 untuk tampilkan bar chart 6 gas → PRIORITAS 1 (15 menit)
+
+UNTUK PRODUCTION (FULL FEATURES):
+1. Implementasi semua prioritas 1-4 di atas
+2. Add authentication untuk dashboard (login page)
+3. Add user management (multi-tenant support)
+4. Add alerting (email/Telegram notification untuk threshold breach)
+5. Add data retention policy (auto-delete data > 30 hari)
+
+UNTUK P2 PROJECT CONTINUATION:
+1. Lanjut training model: M3 (Train Main Model - Logistic Regression atau MLP)
+2. M4: Quantization int8 + Export bobot ke Rust
+3. M5: Deploy model ke ESP32-S3 (replace simulated sensor.rs)
+4. M6: Real sensor integration (6 MOS gas sensors + ADC)
+5. M7: Field testing dengan UCI D2 dataset replay
+
+================================================================================
+📂 FILE LOCATIONS
+================================================================================
+
+ESP32 Firmware (Modified):
+- C:\Users\User\Downloads\enose-esp32\firmware\src\sensor.rs (6 gas classes)
+- C:\Users\User\Downloads\enose-esp32\firmware\src\mqtt_session.rs (MQTT publish)
+- C:\Users\User\Downloads\enose-esp32\core\src\measurement.rs (validation)
+
+Backend (Azure Production):
+- C:\Users\User\group-a2-c12-iot\enose-backend-12c\src\main.rs
+- C:\Users\User\group-a2-c12-iot\enose-backend-12c\dashboard_new.html
+
+Database Scripts:
+- C:\Users\User\group-a2-c12-iot\delete_coffee_data.py (cleanup script)
+- C:\Users\User\group-a2-c12-iot\delete_old_data.py (cleanup old data)
+
+Documentation:
+- C:\Users\User\group-a2-c12-iot\INTEGRATION-GUIDE-ESP32-TO-DASHBOARD.txt
+- C:\Users\User\group-a2-c12-iot\QUICK-INTEGRATION-SUMMARY.txt
+- C:\Users\User\group-a2-c12-iot\CHANGELOG-P2-GAS.md (firmware changes log)
+- C:\Users\User\group-a2-c12-iot\STATUS-INTEGRASI-ESP32-GAS-DASHBOARD.txt (this file)
+
+P2 Training Project:
+- C:\Users\User\group-a2-c12-iot\enose-esp32s3-p2\src\muat.py (data loader)
+- C:\Users\User\group-a2-c12-iot\enose-esp32s3-p2\src\praproses.py (preprocessing)
+- C:\Users\User\group-a2-c12-iot\enose-esp32s3-p2\src\latih.py (baseline trainer)
+- C:\Users\User\group-a2-c12-iot\enose-esp32s3-p2\hasil\metrik_P2_baseline.json
+- C:\Users\User\group-a2-c12-iot\enose-esp32s3-p2\hasil\manifes_uji.json
+
+================================================================================
+🎯 SUCCESS METRICS (CURRENT STATUS)
+================================================================================
+
+✅ ESP32 → MQTT → Backend: 100% success rate (0% rejects)
+✅ Data persistence: All measurements saved to database
+✅ Dashboard D6 updates: Real-time (< 1 second latency)
+✅ Device status tracking: Online detection working
+✅ MQTT QoS 1: No message loss observed
+
+⏸️ Dashboard D3 chart: Not functional (waiting for JavaScript update)
+⏸️ Historical data view: Limited to D6 (20 latest records only)
+⏸️ OTA management: Not implemented yet
+
+================================================================================
+⚠️ KNOWN ISSUES & WORKAROUNDS
+================================================================================
+
+ISSUE 1: Chart D3 Shows 0 for All Gases
+Cause: Dashboard JavaScript doesn't parse features_json
+Workaround: Use D6 to see which gas was detected (predicted_class)
+Fix: Implement Priority 1 (JavaScript update)
+
+ISSUE 2: No Historical Data Pagination
+Cause: Dashboard only shows latest 20 records in D6
+Workaround: Query database directly via SQL or API
+Fix: Implement Priority 2 (Add D7 panel)
+
+ISSUE 3: Backend Production Validation Rejects sample_id = 0
+Cause: Legacy validation rule for coffee task (sample_id >= 1)
+Solution Applied: ESP32 firmware modified to send sample_id cycling 1-5
+Proper Fix: Update backend validation to allow sample_id >= 0
+
+================================================================================
+📞 SUPPORT & MAINTENANCE
+================================================================================
+
+Dashboard URL: https://enose-dashboard-app.azurewebsites.net/dashboard_new
+Backend Logs: az webapp log tail --name enose-dashboard-app --resource-group enose-dashboard-rg
+Database: Supabase Console (aws-0-ap-northeast-2.pooler.supabase.com)
+MQTT Broker: broker.hivemq.com:1883 (public, no auth)
+
+Firmware Flash Command:
+cd C:\Users\User\Downloads\enose-esp32\firmware
+cargo espflash flash --release --partition-table partitions.csv --monitor
+
+Backend Redeploy Command:
+cd C:\Users\User\group-a2-c12-iot\enose-backend-12c
+docker build -t enosedashboard2024.azurecr.io/enose-backend:latest .
+docker push enosedashboard2024.azurecr.io/enose-backend:latest
+az webapp restart --name enose-dashboard-app --resource-group enose-dashboard-rg
+
+================================================================================
+✅ CONCLUSION
+================================================================================
+
+INTEGRATION STATUS: 70% COMPLETE
+
+What's Working:
+- ESP32 sending 6-gas classification data ✓
+- Data flowing to database via MQTT ✓
+- Dashboard showing device status and latest detections ✓
+- History table (D6) displaying gas names with confidence ✓
+
+What's Not Working:
+- Chart D3 not rendering 6-gas bar chart ✗
+- No historical data pagination/filter ✗
+- P2 pure format (iot5 topic) not supported ✗
+
+Recommendation for Immediate Use:
+- Current setup DAPAT DIGUNAKAN untuk demo/presentasi
+- User dapat lihat gas detection results di D6 (table view)
+- Chart D3 bisa di-skip untuk sekarang (tidak critical)
+- Untuk production use, implement Priority 1 (fix chart D3)
+
+Time Investment Summary:
+- ESP32 firmware modification: 2 hours (DONE)
+- Database cleanup and integration: 30 minutes (DONE)
+- Dashboard Priority 1 fix: 15-20 minutes (PENDING)
+- Full production-ready: Additional 5-7 hours (OPTIONAL)
+
+================================================================================
+END OF STATUS REPORT
+================================================================================

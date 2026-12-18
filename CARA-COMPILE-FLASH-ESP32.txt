@@ -1,0 +1,271 @@
+================================================================================
+  CARA COMPILE & FLASH FIRMWARE ESP32-S3 (Rust no_std)
+================================================================================
+
+📋 UNTUK: IoT5 Platform P2 Gas Classification - Group 12C
+📅 Tanggal: 17 Desember 2026
+🎯 Tujuan: Compile firmware ESP32-S3 dan flash ke device
+
+================================================================================
+  PERUBAHAN YANG SUDAH DILAKUKAN
+================================================================================
+
+✅ 1. TOPICS FORMAT (core/src/topics.rs)
+   DARI: enose/<id>/measurement
+   KE:   group12c/gas-classification/<id>/data
+   
+✅ 2. MQTT CONFIGURATION (firmware/src/config.rs)
+   - MQTT Host: broker.emqx.io
+   - MQTT Username: group12c
+   - MQTT Password: group12c
+   - Device ID: b01 (default)
+   - WiFi SSID: 2
+   - WiFi Password: 12345678
+
+✅ 3. MQTT AUTHENTICATION (firmware/src/mqtt_session.rs)
+   - Tambah credentials di CONNECT packet
+   
+✅ 4. PAYLOAD FORMAT (firmware/src/mqtt_session.rs)
+   - Ubah dari Measurement struct ke format backend:
+     {
+       "device_id": "b01",
+       "mode": "realtime",
+       "sensor_data": [650, 720, 580, 490, 810, 920],
+       "label": "asetaldehida",
+       "skor": [0.22, 0.27, 0.25, 0.77, 0.11, 0.14],
+       "nilai": 0.77,
+       "model_id": "ESP32-IOT5",
+       "synthetic": false,
+       "ts": "2026-12-17T15:30:00Z"
+     }
+
+================================================================================
+  PREREQUISITES (INSTALL DULU)
+================================================================================
+
+1. RUST TOOLCHAIN
+   Download dari: https://rustup.rs/
+   
+   Jalankan:
+   > rustup install stable
+   > rustup default stable
+
+2. ESP-RS TOOLCHAIN
+   > rustup target add riscv32imc-unknown-none-elf
+   > rustup component add rust-src --toolchain stable
+   
+3. ESPUP (ESP Rust Installer)
+   > cargo install espup
+   > espup install
+   
+4. ESPFLASH (Flash Tool)
+   > cargo install espflash
+
+5. LDPROXY (Linker)
+   > cargo install ldproxy
+
+================================================================================
+  CARA COMPILE FIRMWARE
+================================================================================
+
+1. MASUK KE FOLDER FIRMWARE
+   > cd C:\Users\User\Downloads\enose-esp32\firmware
+
+2. SET ENVIRONMENT VARIABLES (PowerShell)
+   > $env:SSID = "2"
+   > $env:PASSWORD = "12345678"
+   
+   ATAU buat file .cargo/config.toml dengan:
+   [env]
+   SSID = "2"
+   PASSWORD = "12345678"
+
+3. BUILD FIRMWARE
+   > cargo build --release
+   
+   Atau pakai shortcut:
+   > cargo espflash save-image --release --chip esp32s3 firmware_v2.0.bin
+
+4. CEK HASIL BUILD
+   Binary ada di: target/riscv32imc-unknown-none-elf/release/firmware
+
+================================================================================
+  CARA FLASH KE ESP32-S3
+================================================================================
+
+METODE 1: FLASH LANGSUNG (Otomatis Detect Port)
+-------------------------------------------------
+> cd C:\Users\User\Downloads\enose-esp32\firmware
+> cargo espflash flash --release --monitor
+
+Perintah ini akan:
+- Build firmware
+- Auto-detect COM port
+- Flash ke ESP32
+- Langsung monitor serial output
+
+METODE 2: FLASH DARI BINARY (Manual Port)
+------------------------------------------
+1. Cek COM Port ESP32:
+   > mode
+   
+   Atau di Device Manager, cari "USB Serial Device (COMx)"
+
+2. Flash dengan espflash:
+   > espflash flash --chip esp32s3 --port COM3 firmware_v2.0.bin
+   
+   Ganti COM3 dengan port yang terdetect!
+
+3. Monitor serial output:
+   > espflash monitor --port COM3
+
+METODE 3: FLASH DENGAN PARTITION TABLE
+---------------------------------------
+> espflash flash --chip esp32s3 --port COM3 --partition-table partitions.csv firmware_v2.0.bin
+
+================================================================================
+  TROUBLESHOOTING
+================================================================================
+
+❌ ERROR: "failed to open serial port"
+   ✅ Cek kabel USB terhubung
+   ✅ Install driver CP210x atau CH340 (tergantung board)
+   ✅ Cek Device Manager, pastikan COM port terdeteksi
+   ✅ Tutup aplikasi lain yang pakai serial port (Arduino IDE, PuTTY, dll)
+
+❌ ERROR: "Failed to connect to the device"
+   ✅ Tekan dan tahan tombol BOOT saat flashing
+   ✅ Reset ESP32 sambil tekan BOOT
+   ✅ Coba port USB lain
+   ✅ Cek baudrate (default: 460800, coba turunkan: --baud 115200)
+
+❌ ERROR: "linking with `rust-lld` failed"
+   ✅ Install ldproxy: cargo install ldproxy
+   ✅ Cek .cargo/config.toml ada setting linker
+
+❌ ERROR: "SSID environment variable not set"
+   ✅ Set env variable: $env:SSID = "2"
+   ✅ Atau edit config.rs langsung (line 23-24)
+
+❌ ERROR: "toolchain 'esp' is not installed"
+   ✅ Jalankan: espup install
+   ✅ Source environment: . $HOME\export-esp.ps1 (PowerShell)
+
+================================================================================
+  CARA MONITOR SERIAL OUTPUT
+================================================================================
+
+METODE 1: ESPFLASH MONITOR
+> espflash monitor --port COM3
+
+METODE 2: PUTTY
+1. Buka PuTTY
+2. Connection type: Serial
+3. Serial line: COM3
+4. Speed: 115200
+5. Klik Open
+
+METODE 3: ARDUINO SERIAL MONITOR
+1. Buka Arduino IDE
+2. Tools → Serial Monitor
+3. Pilih COM3
+4. Baudrate: 115200
+
+================================================================================
+  LOG OUTPUT YANG DIHARAPKAN
+================================================================================
+
+Setelah flash berhasil, ESP32 akan mengirim log ke serial:
+
+[INFO] e-nose firmware v0.1.2 device b01
+[INFO] MQTT: TCP connected to 18.141.xxx.xxx:1883
+[INFO] MQTT: connected as enose-b01-a3f2
+[INFO] MQTT: subscribed to OTA topics
+[INFO] MQTT: published b01 | nilai=0.77 label=asetaldehida
+[INFO] MQTT: published b01 | nilai=0.82 label=etanol
+...
+
+================================================================================
+  CARA UBAH DEVICE ID
+================================================================================
+
+OPSI 1: Environment Variable (Build Time)
+> $env:DEVICE_ID = "b02"
+> cargo espflash flash --release --monitor
+
+OPSI 2: Edit config.rs (Hardcode)
+File: firmware/src/config.rs
+Line 23: pub const DEVICE_ID: &str = or_default(option_env!("DEVICE_ID"), "b02");
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+         Ganti "b01" jadi "b02" atau "b03"
+
+OPSI 3: .cargo/config.toml
+Buat/edit file: firmware/.cargo/config.toml
+Tambah:
+[env]
+DEVICE_ID = "b02"
+SSID = "2"
+PASSWORD = "12345678"
+
+================================================================================
+  VERIFY DATA MASUK KE BACKEND
+================================================================================
+
+Setelah ESP32 running:
+
+1. CEK SERIAL LOG
+   Pastikan ada log: "MQTT: published b01 | nilai=0.xx label=xxx"
+
+2. CEK DASHBOARD
+   https://enose-dashboard-app.azurewebsites.net/dashboard_new
+   
+   Cari device "b01" di table D5: Latest Measurements
+
+3. CEK SUPABASE DATABASE
+   Login: https://supabase.com/dashboard
+   Project: sksowtvwrfuyshssxepx
+   Table: telemetry_inference
+   Filter: device_id = 'b01'
+
+================================================================================
+  FILE LOCATIONS
+================================================================================
+
+Firmware Source:
+  C:\Users\User\Downloads\enose-esp32\firmware\
+
+Modified Files:
+  - core/src/topics.rs          (topic format)
+  - firmware/src/config.rs      (MQTT config + WiFi)
+  - firmware/src/mqtt_session.rs (authentication + payload format)
+
+Build Output:
+  target/riscv32imc-unknown-none-elf/release/firmware
+
+Binary untuk Flash:
+  firmware_v2.0.bin (manual save)
+
+================================================================================
+  NEXT STEPS
+================================================================================
+
+1. ✅ Install Rust toolchain + espup + espflash
+2. ✅ Compile firmware: cargo build --release
+3. ✅ Flash ke ESP32: cargo espflash flash --release --monitor
+4. ✅ Cek serial log untuk pastikan connect ke WiFi + MQTT
+5. ✅ Cek dashboard untuk verify data masuk
+6. ✅ Kalau perlu device lain (b02, b03), ganti DEVICE_ID dan flash ulang
+
+================================================================================
+  KONTAK SUPPORT
+================================================================================
+
+Kalau ada masalah:
+- Cek serial log dulu (espflash monitor)
+- Pastikan WiFi SSID "2" tersedia
+- Pastikan broker.emqx.io accessible
+- Cek credential MQTT group12c/group12c
+
+================================================================================
+  SELAMAT MENCOBA! 🚀
+================================================================================

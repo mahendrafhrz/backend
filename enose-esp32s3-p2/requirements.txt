@@ -1,0 +1,28 @@
+# Python Requirements for ESP32-S3 P2 Training Pipeline
+# UCI D2 Gas Sensor Drift Dataset Classification
+
+# Core ML
+numpy>=1.24.0
+pandas>=2.0.0
+scikit-learn>=1.3.0
+
+# Deep Learning (optional, jika pakai neural network)
+# torch>=2.0.0
+# tensorflow>=2.13.0
+
+# Visualization
+matplotlib>=3.7.0
+seaborn>=0.12.0
+
+# Data processing
+scipy>=1.11.0
+
+# Model export
+joblib>=1.3.0
+
+# Configuration
+pyyaml>=6.0
+
+# Utils
+tqdm>=4.66.0
+python-dotenv>=1.0.0

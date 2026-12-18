@@ -1,0 +1,129 @@
+# Konfigurasi Training Pipeline P2
+# ESP32-S3 Gas Sensor Drift Classification (6 Classes)
+
+# === Dataset ===
+dataset:
+  name: "UCI D2"
+  doi: "10.24432/C5MK6M"
+  num_features: 128
+  num_classes: 6
+  num_batches: 10
+  
+  # Gas class mapping
+  gas_names:
+    1: "Etanol"
+    2: "Etilena"
+    3: "Amonia"
+    4: "Asetaldehida"
+    5: "Aseton"
+    6: "Toluena"
+
+# === Anti-Data Leakage Protocol ===
+protocol:
+  name: "leave_one_batch_out_forward"
+  description: "Train on early batches, test on later batches"
+  
+  # Manifes uji (akan digenerate dan di-commit)
+  # Format: train_batches: [1,2,3,4,5,6,7,8], test_batch: 9
+  final_evaluation:
+    train_batches: [1, 2, 3, 4, 5, 6, 7, 8]  # B1-B8
+    test_batch: 9                             # B9 (bulan 24-30)
+    validation_batch: 10                       # B10 (bulan 36) - drift maksimal
+  
+  # Untuk nested CV: gunakan kombinasi berbeda
+  cross_validation:
+    type: "leave_one_batch_out"
+    max_train_batches: 8  # Gunakan max 8 batch untuk train
+    
+# === Preprocessing ===
+preprocessing:
+  scaling:
+    method: "standard"  # StandardScaler (mean=0, std=1)
+    fit_on: "train_only"  # CRITICAL: fit hanya pada train!
+  
+  feature_selection:
+    enabled: false  # Gunakan semua 128 features untuk P2
+    method: null
+  
+  handle_missing:
+    strategy: "none"  # Dataset D2 tidak ada missing values
+
+# === Model Baseline (Logistic Regression) ===
+model_baseline:
+  name: "LogisticRegression"
+  params:
+    max_iter: 1000
+    solver: "lbfgs"
+    random_state: 42
+    class_weight: "balanced"  # Handle class imbalance
+
+# === Model Utama (untuk ESP32-S3) ===
+model_main:
+  # Pilih model yang ringkas dan mudah dikuantisasi
+  name: "RandomForest"  # Alternative: "DecisionTree", "SVM", "MLP"
+  
+  params:
+    n_estimators: 50
+    max_depth: 10
+    min_samples_split: 10
+    min_samples_leaf: 5
+    random_state: 42
+    class_weight: "balanced"
+  
+  # Hyperparameter search (optional)
+  hyperparameter_search:
+    enabled: false
+    method: "grid"  # or "random"
+    cv_folds: 3
+    param_grid:
+      max_depth: [5, 10, 15]
+      n_estimators: [30, 50, 100]
+
+# === Evaluation Metrics ===
+metrics:
+  primary:
+    - "macro_f1"           # Main metric (handles class imbalance)
+    - "balanced_accuracy"  # Secondary metric
+  
+  secondary:
+    - "accuracy"
+    - "precision_per_class"
+    - "recall_per_class"
+    - "confusion_matrix"
+  
+  # Report by temporal distance
+  temporal_analysis:
+    batch_distance: true   # Batch_test - Batch_train
+    month_distance: true   # Selisih bulan kalender
+
+# === Quantization (M4) ===
+quantization:
+  enabled: true
+  bits: 8
+  method: "symmetric_int8"
+  
+  # Memory budget untuk ESP32-S3-N16R8
+  memory_budget:
+    weights_bytes: 102400      # 100 KB untuk bobot
+    working_buffer_bytes: 51200  # 50 KB untuk penyangga kerja
+    inference_time_ms: 100     # Max 100ms per inference
+
+# === Output Paths ===
+output:
+  manifes_uji: "hasil/manifes_uji.json"
+  model_baseline: "hasil/model_baseline.joblib"
+  model_main: "hasil/model_main.joblib"
+  scaler: "hasil/scaler.joblib"
+  scores_csv: "hasil/skor_per_lipatan.csv"
+  metrics_json: "hasil/metrik_P2.json"
+  environment_txt: "hasil/lingkungan.txt"
+  confusion_matrix_png: "hasil/confusion_matrix.png"
+
+# === Random Seed ===
+random_seed: 42
+
+# === Logging ===
+logging:
+  level: "INFO"
+  save_to_file: true
+  file_path: "hasil/training.log"

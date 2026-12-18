@@ -1,0 +1,86 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Dataset (large files)
+data/*.dat
+data/*.zip
+data/*.tar.gz
+
+# Keep checksums and data card
+!data/checksums.sha256
+!data/kartu_data_D2.md
+
+# Results (keep structure, ignore large outputs)
+hasil/*.pkl
+hasil/*.joblib
+hasil/*.h5
+hasil/*.pt
+hasil/*.onnx
+
+# Keep metrics and manifests
+!hasil/manifes_uji.json
+!hasil/metrik_P2.json
+!hasil/skor_per_lipatan.csv
+!hasil/lingkungan.txt
+
+# Rust/Cargo
+firmware/target/
+firmware/Cargo.lock
+firmware/.embuild/
+firmware/sdkconfig
+firmware/sdkconfig.old
+
+# Keep generated model
+!firmware/src/model.rs
+!firmware/src/vektor_acuan.rs
+
+# Environment variables (NEVER commit!)
+.env
+firmware/.env
+
+# Keep example
+!.env.contoh
+!firmware/.env.contoh
+
+# LaTeX
+dok/*.aux
+dok/*.log
+dok/*.out
+dok/*.toc
+dok/*.bbl
+dok/*.blg
+dok/*.synctex.gz
+dok/*.fls
+dok/*.fdb_latexmk
+
+# Keep PDFs
+!dok/*.pdf
+
+# Gnuplot temps
+dok/gnuplot/*.eps
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log

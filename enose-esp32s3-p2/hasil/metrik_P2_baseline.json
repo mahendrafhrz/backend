@@ -1,0 +1,1258 @@
+{
+  "model_type": "baseline",
+  "timestamp": "2026-12-15T17:13:02.190962+00:00",
+  "config": {
+    "dataset": {
+      "name": "UCI D2",
+      "doi": "10.24432/C5MK6M",
+      "num_features": 128,
+      "num_classes": 6,
+      "num_batches": 10,
+      "gas_names": {
+        "1": "Etanol",
+        "2": "Etilena",
+        "3": "Amonia",
+        "4": "Asetaldehida",
+        "5": "Aseton",
+        "6": "Toluena"
+      }
+    },
+    "protocol": {
+      "name": "leave_one_batch_out_forward",
+      "description": "Train on early batches, test on later batches",
+      "final_evaluation": {
+        "train_batches": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "test_batch": 9,
+        "validation_batch": 10
+      },
+      "cross_validation": {
+        "type": "leave_one_batch_out",
+        "max_train_batches": 8
+      }
+    },
+    "preprocessing": {
+      "scaling": {
+        "method": "standard",
+        "fit_on": "train_only"
+      },
+      "feature_selection": {
+        "enabled": false,
+        "method": null
+      },
+      "handle_missing": {
+        "strategy": "none"
+      }
+    },
+    "model_baseline": {
+      "name": "LogisticRegression",
+      "params": {
+        "max_iter": 1000,
+        "solver": "lbfgs",
+        "random_state": 42,
+        "class_weight": "balanced"
+      }
+    },
+    "model_main": {
+      "name": "RandomForest",
+      "params": {
+        "n_estimators": 50,
+        "max_depth": 10,
+        "min_samples_split": 10,
+        "min_samples_leaf": 5,
+        "random_state": 42,
+        "class_weight": "balanced"
+      },
+      "hyperparameter_search": {
+        "enabled": false,
+        "method": "grid",
+        "cv_folds": 3,
+        "param_grid": {
+          "max_depth": [
+            5,
+            10,
+            15
+          ],
+          "n_estimators": [
+            30,
+            50,
+            100
+          ]
+        }
+      }
+    },
+    "metrics": {
+      "primary": [
+        "macro_f1",
+        "balanced_accuracy"
+      ],
+      "secondary": [
+        "accuracy",
+        "precision_per_class",
+        "recall_per_class",
+        "confusion_matrix"
+      ],
+      "temporal_analysis": {
+        "batch_distance": true,
+        "month_distance": true
+      }
+    },
+    "quantization": {
+      "enabled": true,
+      "bits": 8,
+      "method": "symmetric_int8",
+      "memory_budget": {
+        "weights_bytes": 102400,
+        "working_buffer_bytes": 51200,
+        "inference_time_ms": 100
+      }
+    },
+    "output": {
+      "manifes_uji": "hasil/manifes_uji.json",
+      "model_baseline": "hasil/model_baseline.joblib",
+      "model_main": "hasil/model_main.joblib",
+      "scaler": "hasil/scaler.joblib",
+      "scores_csv": "hasil/skor_per_lipatan.csv",
+      "metrics_json": "hasil/metrik_P2.json",
+      "environment_txt": "hasil/lingkungan.txt",
+      "confusion_matrix_png": "hasil/confusion_matrix.png"
+    },
+    "random_seed": 42,
+    "logging": {
+      "level": "INFO",
+      "save_to_file": true,
+      "file_path": "hasil/training.log"
+    }
+  },
+  "results": [
+    {
+      "train_batches": [
+        1
+      ],
+      "test_batch": 2,
+      "batch_distance": 1,
+      "month_distance": 1,
+      "num_train": 445,
+      "num_test": 1244,
+      "macro_f1": 0.6660443784677924,
+      "balanced_accuracy": 0.7473318959001124,
+      "accuracy": 0.8086816720257235,
+      "per_class_metrics": {
+        "Etanol": {
+          "precision": 0.41798941798941797,
+          "recall": 0.9634146341463414,
+          "f1-score": 0.5830258302583026,
+          "support": 164.0
+        },
+        "Etilena": {
+          "precision": 0.9777777777777777,
+          "recall": 0.9221556886227545,
+          "f1-score": 0.9491525423728814,
+          "support": 334.0
+        },
+        "Amonia": {
+          "precision": 0.9358974358974359,
+          "recall": 0.73,
+          "f1-score": 0.8202247191011236,
+          "support": 100.0
+        },
+        "Asetaldehida": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 109.0
+        },
+        "Aseton": {
+          "precision": 1.0,
+          "recall": 0.868421052631579,
+          "f1-score": 0.9295774647887324,
+          "support": 532.0
+        },
+        "Toluena": {
+          "precision": 0.5555555555555556,
+          "recall": 1.0,
+          "f1-score": 0.7142857142857143,
+          "support": 5.0
+        },
+        "accuracy": 0.8086816720257235,
+        "macro avg": {
+          "precision": 0.6478700312033645,
+          "recall": 0.7473318959001124,
+          "f1-score": 0.6660443784677924,
+          "support": 1244.0
+        },
+        "weighted avg": {
+          "precision": 0.8227456299803567,
+          "recall": 0.8086816720257235,
+          "f1-score": 0.7980404317235134,
+          "support": 1244.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          158,
+          4,
+          2,
+          0,
+          0,
+          0
+        ],
+        [
+          24,
+          308,
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          27,
+          0,
+          73,
+          0,
+          0,
+          0
+        ],
+        [
+          108,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          61,
+          3,
+          2,
+          1,
+          462,
+          3
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          5
+        ]
+      ],
+      "classes": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "train_batches": [
+        1,
+        2
+      ],
+      "test_batch": 3,
+      "batch_distance": 1,
+      "month_distance": 2,
+      "num_train": 1689,
+      "num_test": 1586,
+      "macro_f1": 0.7016823102293038,
+      "balanced_accuracy": 0.8647248310144592,
+      "accuracy": 0.849936948297604,
+      "per_class_metrics": {
+        "Etanol": {
+          "precision": 0.8914285714285715,
+          "recall": 0.4273972602739726,
+          "f1-score": 0.5777777777777777,
+          "support": 365.0
+        },
+        "Etilena": {
+          "precision": 0.9938524590163934,
+          "recall": 0.9897959183673469,
+          "f1-score": 0.9918200408997955,
+          "support": 490.0
+        },
+        "Amonia": {
+          "precision": 0.9772727272727273,
+          "recall": 0.9953703703703703,
+          "f1-score": 0.9862385321100917,
+          "support": 216.0
+        },
+        "Asetaldehida": {
+          "precision": 0.5251141552511416,
+          "recall": 0.9583333333333334,
+          "f1-score": 0.6784660766961652,
+          "support": 240.0
+        },
+        "Aseton": {
+          "precision": 1.0,
+          "recall": 0.9527272727272728,
+          "f1-score": 0.9757914338919925,
+          "support": 275.0
+        },
+        "micro avg": {
+          "precision": 0.8515476942514214,
+          "recall": 0.849936948297604,
+          "f1-score": 0.8507415588513727,
+          "support": 1586.0
+        },
+        "macro avg": {
+          "precision": 0.8775335825937667,
+          "recall": 0.8647248310144592,
+          "f1-score": 0.8420187722751645,
+          "support": 1586.0
+        },
+        "weighted avg": {
+          "precision": 0.8981572760659801,
+          "recall": 0.849936948297604,
+          "f1-score": 0.8455754946992093,
+          "support": 1586.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          156,
+          1,
+          0,
+          208,
+          0,
+          0
+        ],
+        [
+          5,
+          485,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          215,
+          0,
+          0,
+          0
+        ],
+        [
+          9,
+          1,
+          0,
+          230,
+          0,
+          0
+        ],
+        [
+          5,
+          0,
+          5,
+          0,
+          262,
+          3
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "classes": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "train_batches": [
+        1,
+        2,
+        3
+      ],
+      "test_batch": 4,
+      "batch_distance": 1,
+      "month_distance": 6,
+      "num_train": 3275,
+      "num_test": 161,
+      "macro_f1": 0.7677807982839429,
+      "balanced_accuracy": 0.8288275193798448,
+      "accuracy": 0.7453416149068323,
+      "per_class_metrics": {
+        "Etanol": {
+          "precision": 0.7916666666666666,
+          "recall": 0.59375,
+          "f1-score": 0.6785714285714286,
+          "support": 64.0
+        },
+        "Etilena": {
+          "precision": 1.0,
+          "recall": 0.8837209302325582,
+          "f1-score": 0.9382716049382716,
+          "support": 43.0
+        },
+        "Amonia": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 12.0
+        },
+        "Asetaldehida": {
+          "precision": 0.9090909090909091,
+          "recall": 0.6666666666666666,
+          "f1-score": 0.7692307692307693,
+          "support": 30.0
+        },
+        "Aseton": {
+          "precision": 0.2926829268292683,
+          "recall": 1.0,
+          "f1-score": 0.4528301886792453,
+          "support": 12.0
+        },
+        "accuracy": 0.7453416149068323,
+        "macro avg": {
+          "precision": 0.7986881005173687,
+          "recall": 0.8288275193798448,
+          "f1-score": 0.7677807982839429,
+          "support": 161.0
+        },
+        "weighted avg": {
+          "precision": 0.8475253978965537,
+          "recall": 0.7453416149068323,
+          "f1-score": 0.771957365105535,
+          "support": 161.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          38,
+          0,
+          0,
+          2,
+          24,
+          0
+        ],
+        [
+          5,
+          38,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          12,
+          0,
+          0,
+          0
+        ],
+        [
+          5,
+          0,
+          0,
+          20,
+          5,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          12,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "classes": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "train_batches": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "test_batch": 5,
+      "batch_distance": 1,
+      "month_distance": 11,
+      "num_train": 3436,
+      "num_test": 197,
+      "macro_f1": 0.9801114100387445,
+      "balanced_accuracy": 0.9793029675638371,
+      "accuracy": 0.9796954314720813,
+      "per_class_metrics": {
+        "Etanol": {
+          "precision": 0.9655172413793104,
+          "recall": 1.0,
+          "f1-score": 0.9824561403508771,
+          "support": 28.0
+        },
+        "Etilena": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 40.0
+        },
+        "Amonia": {
+          "precision": 1.0,
+          "recall": 0.95,
+          "f1-score": 0.9743589743589743,
+          "support": 20.0
+        },
+        "Asetaldehida": {
+          "precision": 0.9574468085106383,
+          "recall": 0.9782608695652174,
+          "f1-score": 0.967741935483871,
+          "support": 46.0
+        },
+        "Aseton": {
+          "precision": 0.9838709677419355,
+          "recall": 0.9682539682539683,
+          "f1-score": 0.976,
+          "support": 63.0
+        },
+        "accuracy": 0.9796954314720813,
+        "macro avg": {
+          "precision": 0.9813670035263768,
+          "recall": 0.9793029675638371,
+          "f1-score": 0.9801114100387445,
+          "support": 197.0
+        },
+        "weighted avg": {
+          "precision": 0.9800046036439187,
+          "recall": 0.9796954314720813,
+          "f1-score": 0.97969583984397,
+          "support": 197.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          28,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          40,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          19,
+          0,
+          1,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          45,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          2,
+          61,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "classes": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "train_batches": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "test_batch": 6,
+      "batch_distance": 1,
+      "month_distance": 12,
+      "num_train": 3633,
+      "num_test": 2300,
+      "macro_f1": 0.6571062773164444,
+      "balanced_accuracy": 0.8052814403716976,
+      "accuracy": 0.7713043478260869,
+      "per_class_metrics": {
+        "Etanol": {
+          "precision": 0.9691714836223507,
+          "recall": 0.9785992217898832,
+          "f1-score": 0.9738625363020329,
+          "support": 514.0
+        },
+        "Etilena": {
+          "precision": 1.0,
+          "recall": 0.9860627177700348,
+          "f1-score": 0.9929824561403509,
+          "support": 574.0
+        },
+        "Amonia": {
+          "precision": 0.8938053097345132,
+          "recall": 0.9181818181818182,
+          "f1-score": 0.905829596412556,
+          "support": 110.0
+        },
+        "Asetaldehida": {
+          "precision": 0.05642023346303502,
+          "recall": 1.0,
+          "f1-score": 0.10681399631675875,
+          "support": 29.0
+        },
+        "Aseton": {
+          "precision": 0.9778911564625851,
+          "recall": 0.9488448844884488,
+          "f1-score": 0.9631490787269682,
+          "support": 606.0
+        },
+        "Toluena": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 467.0
+        },
+        "accuracy": 0.7713043478260869,
+        "macro avg": {
+          "precision": 0.6495480305470807,
+          "recall": 0.8052814403716976,
+          "f1-score": 0.6571062773164444,
+          "support": 2300.0
+        },
+        "weighted avg": {
+          "precision": 0.767265632278017,
+          "recall": 0.7713043478260869,
+          "f1-score": 0.7638889029090941,
+          "support": 2300.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          503,
+          0,
+          11,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          566,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          101,
+          0,
+          9,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          29,
+          0,
+          0
+        ],
+        [
+          3,
+          0,
+          1,
+          27,
+          575,
+          0
+        ],
+        [
+          5,
+          0,
+          0,
+          458,
+          4,
+          0
+        ]
+      ],
+      "classes": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "train_batches": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "test_batch": 7,
+      "batch_distance": 1,
+      "month_distance": 15,
+      "num_train": 5933,
+      "num_test": 3613,
+      "macro_f1": 0.8470637936684134,
+      "balanced_accuracy": 0.8705212629119092,
+      "accuracy": 0.8544146138942706,
+      "per_class_metrics": {
+        "Etanol": {
+          "precision": 0.9730134932533733,
+          "recall": 1.0,
+          "f1-score": 0.986322188449848,
+          "support": 649.0
+        },
+        "Etilena": {
+          "precision": 0.6499508357915438,
+          "recall": 0.9984894259818731,
+          "f1-score": 0.7873734365693865,
+          "support": 662.0
+        },
+        "Amonia": {
+          "precision": 0.7108167770419426,
+          "recall": 0.8944444444444445,
+          "f1-score": 0.7921279212792128,
+          "support": 360.0
+        },
+        "Asetaldehida": {
+          "precision": 1.0,
+          "recall": 0.3951612903225806,
+          "f1-score": 0.5664739884393064,
+          "support": 744.0
+        },
+        "Aseton": {
+          "precision": 0.9676923076923077,
+          "recall": 0.9984126984126984,
+          "f1-score": 0.9828125,
+          "support": 630.0
+        },
+        "Toluena": {
+          "precision": 1.0,
+          "recall": 0.9366197183098591,
+          "f1-score": 0.9672727272727273,
+          "support": 568.0
+        },
+        "accuracy": 0.8544146138942706,
+        "macro avg": {
+          "precision": 0.883578902296528,
+          "recall": 0.8705212629119092,
+          "f1-score": 0.8470637936684134,
+          "support": 3613.0
+        },
+        "weighted avg": {
+          "precision": 0.8965661234422072,
+          "recall": 0.8544146138942706,
+          "f1-score": 0.8404566284149335,
+          "support": 3613.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          649,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          661,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          36,
+          322,
+          0,
+          2,
+          0
+        ],
+        [
+          18,
+          298,
+          117,
+          294,
+          17,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          0,
+          629,
+          0
+        ],
+        [
+          0,
+          21,
+          14,
+          0,
+          1,
+          532
+        ]
+      ],
+      "classes": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "train_batches": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "test_batch": 8,
+      "batch_distance": 1,
+      "month_distance": 19,
+      "num_train": 9546,
+      "num_test": 294,
+      "macro_f1": 0.8899712246529033,
+      "balanced_accuracy": 0.8941886816886817,
+      "accuracy": 0.9183673469387755,
+      "per_class_metrics": {
+        "Etanol": {
+          "precision": 1.0,
+          "recall": 0.8666666666666667,
+          "f1-score": 0.9285714285714286,
+          "support": 30.0
+        },
+        "Etilena": {
+          "precision": 1.0,
+          "recall": 0.9,
+          "f1-score": 0.9473684210526315,
+          "support": 30.0
+        },
+        "Amonia": {
+          "precision": 0.9,
+          "recall": 0.675,
+          "f1-score": 0.7714285714285715,
+          "support": 40.0
+        },
+        "Asetaldehida": {
+          "precision": 0.8918918918918919,
+          "recall": 1.0,
+          "f1-score": 0.9428571428571428,
+          "support": 33.0
+        },
+        "Aseton": {
+          "precision": 0.9395973154362416,
+          "recall": 0.9790209790209791,
+          "f1-score": 0.958904109589041,
+          "support": 143.0
+        },
+        "Toluena": {
+          "precision": 0.68,
+          "recall": 0.9444444444444444,
+          "f1-score": 0.7906976744186046,
+          "support": 18.0
+        },
+        "accuracy": 0.9183673469387755,
+        "macro avg": {
+          "precision": 0.9019148678880221,
+          "recall": 0.8941886816886817,
+          "f1-score": 0.8899712246529033,
+          "support": 294.0
+        },
+        "weighted avg": {
+          "precision": 0.9252886004755613,
+          "recall": 0.9183673469387755,
+          "f1-score": 0.9170254077242113,
+          "support": 294.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          26,
+          0,
+          0,
+          1,
+          0,
+          3
+        ],
+        [
+          0,
+          27,
+          3,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          27,
+          0,
+          9,
+          4
+        ],
+        [
+          0,
+          0,
+          0,
+          33,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          2,
+          140,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          1,
+          0,
+          17
+        ]
+      ],
+      "classes": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "train_batches": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "test_batch": 9,
+      "batch_distance": 1,
+      "month_distance": 17,
+      "num_train": 9840,
+      "num_test": 470,
+      "macro_f1": 0.7543497097931455,
+      "balanced_accuracy": 0.8143908123473129,
+      "accuracy": 0.7680851063829788,
+      "per_class_metrics": {
+        "Etanol": {
+          "precision": 0.9833333333333333,
+          "recall": 0.9672131147540983,
+          "f1-score": 0.9752066115702479,
+          "support": 61.0
+        },
+        "Etilena": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 55.0
+        },
+        "Amonia": {
+          "precision": 0.970873786407767,
+          "recall": 1.0,
+          "f1-score": 0.9852216748768473,
+          "support": 100.0
+        },
+        "Asetaldehida": {
+          "precision": 0.4124293785310734,
+          "recall": 0.9733333333333334,
+          "f1-score": 0.5793650793650794,
+          "support": 75.0
+        },
+        "Aseton": {
+          "precision": 1.0,
+          "recall": 0.9358974358974359,
+          "f1-score": 0.9668874172185431,
+          "support": 78.0
+        },
+        "Toluena": {
+          "precision": 0.5,
+          "recall": 0.009900990099009901,
+          "f1-score": 0.019417475728155338,
+          "support": 101.0
+        },
+        "accuracy": 0.7680851063829788,
+        "macro avg": {
+          "precision": 0.8111060830453622,
+          "recall": 0.8143908123473129,
+          "f1-score": 0.7543497097931455,
+          "support": 470.0
+        },
+        "weighted avg": {
+          "precision": 0.7904317348168948,
+          "recall": 0.7680851063829788,
+          "f1-score": 0.7102990113562572,
+          "support": 470.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          59,
+          0,
+          0,
+          2,
+          0,
+          0
+        ],
+        [
+          0,
+          55,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          100,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          2,
+          73,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          1,
+          3,
+          73,
+          1
+        ],
+        [
+          1,
+          0,
+          0,
+          99,
+          0,
+          1
+        ]
+      ],
+      "classes": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "train_batches": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "test_batch": 10,
+      "batch_distance": 1,
+      "month_distance": 23,
+      "num_train": 10310,
+      "num_test": 3600,
+      "macro_f1": 0.6941529394983227,
+      "balanced_accuracy": 0.7025,
+      "accuracy": 0.7025,
+      "per_class_metrics": {
+        "Etanol": {
+          "precision": 0.6283870967741936,
+          "recall": 0.8116666666666666,
+          "f1-score": 0.7083636363636364,
+          "support": 600.0
+        },
+        "Etilena": {
+          "precision": 0.9484732824427481,
+          "recall": 0.8283333333333334,
+          "f1-score": 0.8843416370106761,
+          "support": 600.0
+        },
+        "Amonia": {
+          "precision": 0.775,
+          "recall": 0.5166666666666667,
+          "f1-score": 0.62,
+          "support": 600.0
+        },
+        "Asetaldehida": {
+          "precision": 0.7300613496932515,
+          "recall": 0.39666666666666667,
+          "f1-score": 0.5140388768898488,
+          "support": 600.0
+        },
+        "Aseton": {
+          "precision": 0.6891891891891891,
+          "recall": 0.765,
+          "f1-score": 0.7251184834123223,
+          "support": 600.0
+        },
+        "Toluena": {
+          "precision": 0.5918591859185919,
+          "recall": 0.8966666666666666,
+          "f1-score": 0.7130550033134526,
+          "support": 600.0
+        },
+        "accuracy": 0.7025,
+        "macro avg": {
+          "precision": 0.7271616840029956,
+          "recall": 0.7025,
+          "f1-score": 0.6941529394983227,
+          "support": 3600.0
+        },
+        "weighted avg": {
+          "precision": 0.7271616840029956,
+          "recall": 0.7025,
+          "f1-score": 0.6941529394983227,
+          "support": 3600.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          487,
+          0,
+          4,
+          6,
+          57,
+          46
+        ],
+        [
+          19,
+          497,
+          0,
+          3,
+          81,
+          0
+        ],
+        [
+          177,
+          27,
+          310,
+          16,
+          69,
+          1
+        ],
+        [
+          92,
+          0,
+          2,
+          238,
+          0,
+          268
+        ],
+        [
+          0,
+          0,
+          84,
+          1,
+          459,
+          56
+        ],
+        [
+          0,
+          0,
+          0,
+          62,
+          0,
+          538
+        ]
+      ],
+      "classes": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  ]
+}

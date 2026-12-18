@@ -1,0 +1,249 @@
+================================================================================
+  KONFIGURASI KIRIM DATA KE BACKEND GROUP 12C (IoT5 Platform P2)
+================================================================================
+
+📋 UNTUK: Teman dari Group 5A
+📅 Tanggal: 17 Desember 2026
+🎯 Tujuan: Kirim data gas classification ke backend Group 12C
+
+================================================================================
+  1. KONFIGURASI MQTT BROKER
+================================================================================
+
+MQTT_BROKER     : broker.emqx.io
+MQTT_PORT       : 1883
+MQTT_USERNAME   : group12c
+MQTT_PASSWORD   : group12c
+
+CATATAN: Ini adalah public MQTT broker. Gunakan kredensial di atas.
+
+================================================================================
+  2. TOPIC MQTT
+================================================================================
+
+Format Topic:
+  group12c/gas-classification/{device_id}/data
+
+Contoh:
+  - group12c/gas-classification/5a-device-01/data
+  - group12c/gas-classification/5a-device-02/data
+  - group12c/gas-classification/5a-device-03/data
+
+PENTING: 
+  - Ganti {device_id} dengan nama device unik kamu
+  - device_id di topic HARUS SAMA dengan device_id di payload JSON
+
+================================================================================
+  3. FORMAT PAYLOAD JSON
+================================================================================
+
+{
+  "device_id": "5a-device-01",
+  "mode": "replay",
+  "sensor_data": [650, 720, 580, 490, 810, 920],
+  "label": "asetaldehida",
+  "skor": [0.22, 0.27, 0.25, 0.77, 0.11, 0.14],
+  "nilai": 0.77,
+  "model_id": "RF-IOT5-V1",
+  "synthetic": false,
+  "ts": "2026-12-17T15:30:00Z"
+}
+
+================================================================================
+  4. PENJELASAN FIELD
+================================================================================
+
+device_id      : Nama unik device (contoh: "5a-device-01", "5a-device-02")
+                 WAJIB sama dengan device_id di topic!
+
+mode           : Mode operasi device
+                 HANYA boleh: "replay" atau "realtime" (lowercase!)
+                 Rekomendasi: pakai "replay"
+
+sensor_data    : Array 6 angka dari sensor gas [MQ2, MQ3, MQ4, MQ5, MQ6, MQ135]
+                 Contoh: [650, 720, 580, 490, 810, 920]
+
+label          : Nama gas yang terdeteksi
+                 Contoh: "asetaldehida", "aseton", "etanol", "amonia", "toluena", "metana"
+
+skor           : Array 6 confidence score untuk setiap class (nilai 0.0 - 1.0)
+                 Contoh: [0.22, 0.27, 0.25, 0.77, 0.11, 0.14]
+                 Total HARUS ada 6 element
+
+nilai          : Accuracy/confidence tertinggi (nilai 0.0 - 1.0)
+                 Contoh: 0.77 berarti 77% confidence
+
+model_id       : ID model ML yang dipakai
+                 Contoh: "RF-IOT5-V1", "SVM-IOT5-V1"
+
+synthetic      : Flag apakah data synthetic atau real
+                 true = data simulasi, false = data real
+
+ts             : Timestamp format ISO8601 (UTC timezone)
+                 Format: "YYYY-MM-DDTHH:MM:SSZ"
+                 Contoh: "2026-12-17T15:30:00Z"
+
+================================================================================
+  5. VALIDASI DATA
+================================================================================
+
+✅ WAJIB:
+  - device_id HARUS sama di topic dan payload
+  - mode HANYA "replay" atau "realtime" (lowercase)
+  - sensor_data HARUS array 6 element (angka)
+  - skor HARUS array 6 element (float 0.0-1.0)
+  - nilai HARUS float antara 0.0 - 1.0
+  - ts HARUS format ISO8601
+
+❌ JANGAN:
+  - Pakai mode selain "replay" atau "realtime"
+  - Sensor_data kurang/lebih dari 6 element
+  - Skor kurang/lebih dari 6 element
+  - Nilai di luar range 0.0 - 1.0
+
+================================================================================
+  6. CONTOH PUBLISH MENGGUNAKAN MOSQUITTO_PUB
+================================================================================
+
+mosquitto_pub -h broker.emqx.io -p 1883 \
+  -u group12c -P group12c \
+  -t "group12c/gas-classification/5a-device-01/data" \
+  -m '{"device_id":"5a-device-01","mode":"replay","sensor_data":[650,720,580,490,810,920],"label":"asetaldehida","skor":[0.22,0.27,0.25,0.77,0.11,0.14],"nilai":0.77,"model_id":"RF-IOT5-V1","synthetic":false,"ts":"2026-12-17T15:30:00Z"}'
+
+================================================================================
+  7. CONTOH PUBLISH MENGGUNAKAN PYTHON (PAHO-MQTT)
+================================================================================
+
+import paho.mqtt.client as mqtt
+import json
+from datetime import datetime
+
+# Konfigurasi MQTT
+broker = "broker.emqx.io"
+port = 1883
+username = "group12c"
+password = "group12c"
+topic = "group12c/gas-classification/5a-device-01/data"
+
+# Data payload
+payload = {
+    "device_id": "5a-device-01",
+    "mode": "replay",
+    "sensor_data": [650, 720, 580, 490, 810, 920],
+    "label": "asetaldehida",
+    "skor": [0.22, 0.27, 0.25, 0.77, 0.11, 0.14],
+    "nilai": 0.77,
+    "model_id": "RF-IOT5-V1",
+    "synthetic": False,
+    "ts": datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+}
+
+# Publish
+client = mqtt.Client()
+client.username_pw_set(username, password)
+client.connect(broker, port)
+client.publish(topic, json.dumps(payload))
+client.disconnect()
+
+print("✅ Data berhasil dikirim!")
+
+================================================================================
+  8. CONTOH PUBLISH MENGGUNAKAN ESP32 (ARDUINO)
+================================================================================
+
+#include <WiFi.h>
+#include <PubSubClient.h>
+#include <ArduinoJson.h>
+
+const char* ssid = "WIFI_SSID";
+const char* password = "WIFI_PASSWORD";
+const char* mqtt_server = "broker.emqx.io";
+const int mqtt_port = 1883;
+const char* mqtt_user = "group12c";
+const char* mqtt_pass = "group12c";
+const char* mqtt_topic = "group12c/gas-classification/5a-device-01/data";
+
+WiFiClient espClient;
+PubSubClient client(espClient);
+
+void setup() {
+  Serial.begin(115200);
+  WiFi.begin(ssid, password);
+  while (WiFi.status() != WL_CONNECTED) delay(500);
+  
+  client.setServer(mqtt_server, mqtt_port);
+}
+
+void loop() {
+  if (!client.connected()) {
+    client.connect("ESP32-5A", mqtt_user, mqtt_pass);
+  }
+  client.loop();
+  
+  // Kirim data
+  StaticJsonDocument<512> doc;
+  doc["device_id"] = "5a-device-01";
+  doc["mode"] = "replay";
+  JsonArray sensor_data = doc.createNestedArray("sensor_data");
+  sensor_data.add(650); sensor_data.add(720); sensor_data.add(580);
+  sensor_data.add(490); sensor_data.add(810); sensor_data.add(920);
+  doc["label"] = "asetaldehida";
+  JsonArray skor = doc.createNestedArray("skor");
+  skor.add(0.22); skor.add(0.27); skor.add(0.25);
+  skor.add(0.77); skor.add(0.11); skor.add(0.14);
+  doc["nilai"] = 0.77;
+  doc["model_id"] = "RF-IOT5-V1";
+  doc["synthetic"] = false;
+  doc["ts"] = "2026-12-17T15:30:00Z";
+  
+  char buffer[512];
+  serializeJson(doc, buffer);
+  client.publish(mqtt_topic, buffer);
+  
+  delay(60000); // Kirim tiap 1 menit
+}
+
+================================================================================
+  9. CEK DATA BERHASIL MASUK
+================================================================================
+
+Setelah publish data, cek di:
+
+🌐 Dashboard:
+   https://enose-dashboard-app.azurewebsites.net/dashboard_new
+
+📊 Database (Supabase):
+   - Login ke: https://supabase.com/dashboard
+   - Pilih project: sksowtvwrfuyshssxepx
+   - Buka Table Editor → telemetry_inference
+   - Lihat data terbaru dengan device_id kamu
+
+================================================================================
+  10. TROUBLESHOOTING
+================================================================================
+
+❌ Data tidak masuk?
+   ✅ Pastikan broker, username, password benar
+   ✅ Pastikan topic sesuai format: group12c/gas-classification/{device_id}/data
+   ✅ Pastikan device_id di topic SAMA dengan device_id di payload
+   ✅ Pastikan mode hanya "replay" atau "realtime" (lowercase!)
+   ✅ Cek koneksi internet
+
+❌ Error "mode constraint violated"?
+   ✅ Ganti mode ke "replay" atau "realtime" (lowercase)
+   ✅ JANGAN pakai mode lain
+
+❌ Error "device_id mismatch"?
+   ✅ Pastikan device_id di topic SAMA PERSIS dengan di payload JSON
+
+================================================================================
+  11. KONTAK
+================================================================================
+
+Kalau ada masalah, hubungi:
+  - Owner Backend: Group 12C
+  - Dashboard URL: https://enose-dashboard-app.azurewebsites.net/dashboard_new
+
+================================================================================
+  SELAMAT MENCOBA! 🚀
+================================================================================

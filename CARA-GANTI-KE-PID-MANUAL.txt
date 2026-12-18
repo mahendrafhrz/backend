@@ -1,0 +1,320 @@
+================================================================================
+CARA GANTI PIDAT KE PID MANUAL - STEP BY STEP
+================================================================================
+
+PERSIAPAN
+---------
+1. BACKUP project dulu (File > Save As > beri nama berbeda)
+2. Tutup simulator kalau masih online (Simulation > Work Offline)
+3. Buka ladder diagram (View > Ladder Diagrams)
+
+================================================================================
+LANGKAH 1: HAPUS PROGRAM LAMA
+================================================================================
+
+1. Di ladder diagram, tekan Ctrl+A (select all)
+2. Tekan Delete
+3. Konfirmasi Yes
+
+Semua rung akan terhapus.
+
+================================================================================
+LANGKAH 2: INPUT PROGRAM BARU (DENGAN PID MANUAL)
+================================================================================
+
+1. View > Mnemonics (atau Alt+M)
+2. Buka file: mnemonic-cooling-tower-PID-MANUAL.txt di Notepad
+3. Salin SEMUA isi file (Ctrl+A, Ctrl+C)
+4. Tempel di tampilan mnemonic CX-Programmer (Ctrl+V)
+5. View > Ladder Diagrams (atau Alt+L) untuk lihat ladder
+
+================================================================================
+LANGKAH 3: COMPILE
+================================================================================
+
+1. Program > Compile (atau Ctrl+F7)
+2. Lihat output window di bawah
+3. Harus: "0 error(s), 0 warning(s)"
+
+JIKA ADA ERROR:
+- Screenshot dan kirim ke saya
+- Jangan lanjut dulu
+
+================================================================================
+LANGKAH 4: MASUK SIMULATOR
+================================================================================
+
+1. Simulation > Work Online Simulator
+2. Transfer program? → YES
+3. Tunggu hingga status: MONITOR atau RUN
+
+================================================================================
+LANGKAH 5: CEK NILAI AWAL
+================================================================================
+
+Buka Watch window, cek:
+
+ALAMAT    NILAI      STATUS
+------    -----      ------
+D0        +300       ✓
+D2        +30        ✓
+D10       +250       ✓
+D40       +2500      ✓
+W0.03     1 (ON)     ✓
+D200      0          ✓ (error PID, baru dipakai)
+D208      0          ✓ (integral PID, baru dipakai)
+
+Semua W1.xx = 0
+Semua W10.xx = 0
+Semua W20.xx = 0
+
+================================================================================
+LANGKAH 6: START SISTEM
+================================================================================
+
+1. Klik kanan W0.00 → Set > On
+2. Klik kanan W0.00 → Set > Off
+
+CEK OUTPUT:
+- W10.00 = 1 (sistem jalan) ✓
+- W20.00 = 1 (pompa jalan) ✓
+- W20.01 = 1 (fan jalan) ✓
+- W10.07 = 1 (PID aktif) ✓
+- W20.03 = 1 (izin panas) ✓
+
+================================================================================
+LANGKAH 7: TUNGGU DAN AMATI (3-5 MENIT)
+================================================================================
+
+Pantau nilai berikut:
+
+WAKTU     D10 (Suhu)   D20 (Fan)   D200 (Error)   D208 (Integral)   D43 (Output)
+-----     ----------   ---------   ------------   ---------------   ------------
+0s        +250         0           0              0                 0
+10s       +260-270     100-300     -400 sd -600   -400              500-1200
+30s       +280-290     400-600     -200 sd -400   -1200             1600-2400
+60s       +295-305     500-700     -100 sd +100   -2000             2200-2900
+120s      +298-302     550-650     -50 sd +50     -2200             2500-2800
+180s      ~+300        ~600        ~0             ~-2300            ~2700
+
+INDIKATOR BERHASIL:
+✓ D10 naik dari 250 menuju 300
+✓ D43 TIDAK 0 (berubah-ubah)
+✓ D20 mengikuti D43
+✓ D200 berubah sesuai error (D100 - D41)
+✓ D208 bertambah terus (akumulasi integral)
+
+INDIKATOR GAGAL:
+❌ D43 tetap 0
+❌ D20 tetap 0
+❌ D200 tidak berubah
+
+================================================================================
+LANGKAH 8: UJI GANGGUAN
+================================================================================
+
+Setelah D10 stabil di ~300:
+
+1. Ubah D2 dari 30 menjadi 50
+2. Amati:
+   - D10 naik sedikit (300 → 305-310)
+   - D200 berubah (error bertambah)
+   - D43 dan D20 naik
+   - Dalam 1-2 menit, D10 kembali ke ~300
+3. Kembalikan D2 ke 30
+
+================================================================================
+LANGKAH 9: SCREENSHOT UNTUK LAPORAN
+================================================================================
+
+Ambil screenshot:
+1. Watch window saat startup (D10=250, D43=0)
+2. Watch window saat proses naik (D10=280, D43=2000)
+3. Watch window saat steady state (D10=300, D43=2700)
+4. Watch window saat gangguan (D2=50, D10=310)
+5. Ladder rung PID manual (rung 17-18)
+
+================================================================================
+APA YANG BERUBAH DARI VERSI LAMA
+================================================================================
+
+RUNG 0 (INISIALISASI):
++ Tambah: MOV &0 D200 (error PID)
++ Tambah: MOV &0 D208 (integral PID)
+- Hapus: D105, D106, D107, D108, D109, D110 (parameter PIDAT)
+
+RUNG 17 (DULU PIDAT, SEKARANG PID MANUAL):
+Dulu (1 rung):
+  LD W10.07
+  PIDAT D41 D100 D43
+  AND P_ER
+  OUT W10.09
+
+Sekarang (BANYAK rung, algoritma PID manual):
+
+Rung 17a: Hitung error
+  LD W10.07
+  - D100 D41 D200          // Error = SV - PV
+  * D200 &100 D202         // Error × 100
+  / D202 D101 D204         // / PB (Proportional Band)
+  MOV D204 D206            // Simpan P-term
+
+Rung 17b: Akumulasi integral (setiap 1 detik)
+  LD P_1s
+  AND W10.07
+  + D206 D208 D208         // Integral += P-term
+
+Rung 17c: Clamp integral (+10000)
+  LD W10.07
+  AND P_1s
+  LD> D208 &10000
+  MOV &10000 D208
+
+Rung 17d: Clamp integral (-10000)
+  LD W10.07
+  AND P_1s
+  LD< D208 &-10000
+  MOV &-10000 D208
+
+Rung 17e: Hitung I-term
+  LD W10.07
+  * D208 D102 D210         // Integral × Ti
+  /L D210 &100 D212        // / 100
+  + D206 D212 D214         // P + I
+  / D214 &1 D43            // Output = (P+I)/1
+
+Rung 17f: Clamp output atas
+  LD W10.07
+  LD> D43 &4095
+  MOV &4095 D43
+
+Rung 17g: Clamp output bawah
+  LD W10.07
+  LD< D43 &0
+  MOV &0 D43
+
+Rung 17h: Reset integral saat PID OFF
+  LDNOT W10.07
+  MOV &0 D208
+
+Rung 17i: Reset output saat PID OFF
+  LDNOT W10.07
+  MOV &0 D43
+
+RUNG 18-24: TIDAK BERUBAH (sama dengan versi lama)
+
+================================================================================
+MEMORI BARU YANG DIPAKAI
+================================================================================
+
+ALAMAT   NAMA          FUNGSI
+------   ----          ------
+D200     ERROR_PID     Error = SV - PV (scaled)
+D202     ERROR_X100    Error × 100 (intermediate)
+D204     P_TERM        Proportional term
+D206     P_OUTPUT      P output (sama dengan D204)
+D208     I_SUM         Integral sum (akumulasi)
+D210     I_TERM        Integral term (intermediate)
+D212     I_OUTPUT      I output (32-bit intermediate)
+D214     PI_SUM        P + I
+D43      MV_PID        Output PID (sama fungsi dengan versi lama)
+
+MEMORI YANG TIDAK DIPAKAI LAGI:
+D105, D106, D107, D108, D109, D110 (parameter PIDAT)
+D100-D199 masih dipakai sebagian (D100 = SV)
+
+================================================================================
+TROUBLESHOOTING
+================================================================================
+
+MASALAH 1: D43 tetap 0
+CEK:
+- W10.07 = 1? (PID harus aktif)
+- D200 berubah? (hitung error)
+- D206 berubah? (P-term)
+
+SOLUSI:
+- Screenshot rung 17 (PID manual)
+- Laporkan
+
+MASALAH 2: D10 tidak naik/turun
+CEK:
+- D40 berubah? (model plant)
+- W10.08 muncul pulsa? (clock 1s)
+
+SOLUSI:
+- Cek rung R21-R24 (model plant)
+
+MASALAH 3: Suhu osilasi terus
+CEK:
+- D101 (PB) terlalu kecil? Naikkan ke 200
+- D102 (Ti) terlalu besar? Turunkan ke 10
+
+SOLUSI:
+- Ubah D101 dan D102 manual (tuning)
+
+MASALAH 4: Suhu lambat sekali
+CEK:
+- D101 (PB) terlalu besar? Turunkan ke 50
+- D102 (Ti) terlalu kecil? Naikkan ke 30
+
+SOLUSI:
+- Ubah D101 dan D102 manual (tuning)
+
+================================================================================
+PARAMETER TUNING (JIKA RESPONS KURANG BAGUS)
+================================================================================
+
+PARAMETER AWAL (DEFAULT):
+- D101 (PB) = 100 (10.0%)
+- D102 (Ti) = 20
+
+JIKA TERLALU LAMBAT:
+- D101 → 50 (lebih agresif)
+- D102 → 30 (integral lebih kuat)
+
+JIKA TERLALU OSILASI:
+- D101 → 200 (lebih halus)
+- D102 → 10 (integral lebih lemah)
+
+CARA UBAH:
+1. Stop sistem (W0.01 On lalu Off)
+2. Ubah D101 atau D102
+3. Start lagi (W0.00 On lalu Off)
+
+================================================================================
+RUMUS PID YANG DIPAKAI
+================================================================================
+
+Error = SV - PV
+
+P-term = Error × (100 / PB)
+
+Integral_sum += P-term  (setiap 1 detik)
+
+I-term = Integral_sum × Ti / 100
+
+Output = P-term + I-term
+
+Output di-clamp: 0 ≤ Output ≤ 4095
+
+MV (%) = Output × 1000 / 4095
+
+CATATAN:
+- Ini adalah PI controller (tanpa D/Derivative)
+- Reverse action (cooling): Error positif → Output naik
+- Sampling time: 1 detik (dari P_1s)
+
+================================================================================
+SELESAI
+================================================================================
+
+Kalau semua lancar:
+✓ D10 naik dari 250 ke 300 dalam 2-3 menit
+✓ D43 berubah-ubah (tidak 0)
+✓ D20 mengikuti D43
+✓ Sistem stabil di setpoint
+
+Ambil screenshot dan lanjut ke testing safety interlock!
+
+Good luck! 🚀
