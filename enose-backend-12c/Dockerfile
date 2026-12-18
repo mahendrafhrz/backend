@@ -2,7 +2,6 @@ FROM rust:bookworm AS builder
 WORKDIR /app
 COPY Cargo.toml ./
 COPY src ./src
-COPY dashboard.html ./dashboard.html
 COPY dashboard_new.html ./dashboard_new.html
 RUN cargo build --release --bin enose-cloud
 
@@ -13,7 +12,6 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /app/target/release/enose-cloud /app/enose-cloud
-COPY --from=builder /app/dashboard.html /app/dashboard.html
 COPY --from=builder /app/dashboard_new.html /app/dashboard_new.html
 ENV HOST=0.0.0.0
 ENV PORT=8080
